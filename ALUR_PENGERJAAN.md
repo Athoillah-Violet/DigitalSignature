@@ -21,14 +21,20 @@
 10. **Versi Next.js di proyek ini berbeda dari pengetahuan umum.** Sebelum menulis kode Next.js (terutama routing, middleware/proxy, cookies, route handler), baca panduan di `node_modules/next/dist/docs/` dan ikuti `AGENTS.md`. Untuk Supabase Auth di Next.js, baca dokumentasi resmi Supabase terbaru, jangan mengandalkan ingatan.
 11. Setelah menyelesaikan satu fase, **berhenti dan laporkan** ringkasan ke pengguna, lalu tanya apakah lanjut ke fase berikutnya (kecuali pengguna sudah menyuruh lanjut terus).
 
+### Aturan khusus revisi besar
+- `README.md` versi baru **sudah disetujui pengguna** dan menggantikan konsep lama.
+- Kerjakan di branch `revisi-hukum`, jangan langsung di `main`.
+- Perubahan database hanya menambah. **Dokumen lama harus tetap bisa diverifikasi.**
+- Uji di localhost. Branch ini memakai database yang sama bila `DATABASE_URL` tidak diganti, jadi pakai data uji.
+
 ---
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** selesai
-- **Terakhir diperbarui:** 2026-11-25
+- **Fase aktif:** Fase 12 (menunggu tindakan pengguna: backup database Supabase & isi `KEY_PEPPER` di `.env.local`)
+- **Terakhir diperbarui:** 2026-12-11
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** selesai
+- **Catatan singkat:** Branch `revisi-hukum` dibuat dari `main`, `KEY_PEPPER=` ditambahkan ke `.env.example`, `npm run build` sukses (14/14 halaman), dan dokumen lama `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) dicatat sebagai bahan uji kompatibilitas. Menunggu pengguna mencadangkan database dan mengisi `KEY_PEPPER` di `.env.local`.
 
 ---
 
@@ -228,6 +234,67 @@
   - [x] PDF ukuran di dekat batas baru berhasil ditandatangani dan diverifikasi di produksi
   - [x] `npm run lint` dan `npm run build` bersih
 
+## FASE 12 — Persiapan
+- [ ] Pengguna mencadangkan database Supabase *(tindakan pengguna)*
+- [x] Buat branch `revisi-hukum`
+- [ ] Pengguna mengisi `KEY_PEPPER` di `.env.local`; tambahkan namanya ke `.env.example` *(tindakan pengguna — `KEY_PEPPER=` sudah ditambahkan ke `.env.example`, menunggu pengisian nilai di `.env.local`)*
+- **Uji Fase:**
+  - [x] `npm run build` sukses dan satu dokumen lama dicatat sebagai bahan uji (`RHQGBIXD99`, `status: valid`, `created_at: 2026-12-09T12:30:26.932Z`)
+
+## FASE 13 — Posisi TTD & Anti-Dobel
+- [ ] Pratinjau PDF dengan `pdfjs-dist`, pilih halaman, geser kotak stempel (mouse dan sentuh); sesuaikan CSP untuk worker
+- [ ] `lib/pdf.ts`: tempel stempel sesuai posisi (rotasi halaman, tetap di dalam halaman)
+- [ ] Sisipkan penanda `VERITAS:<ID>` di keywords tanpa menghapus keywords lama
+- [ ] `/api/sign`: tolak bila hash sudah terdaftar atau penanda ada, dengan pesan yang jelas
+- **Uji Fase:**
+  - [ ] Posisi hasil sama dengan pratinjau (potret, lanskap, halaman dirotasi)
+  - [ ] File hasil unduhan diunggah ulang → ditolak
+
+## FASE 14 — Kunci per Pengguna, PIN, SHA3-256
+- [ ] Skema: `user_keys` dan kolom baru `documents` (README bagian 7), RLS aktif
+- [ ] `lib/crypto.ts`: SHA3-256, buat pasangan kunci, enkripsi/dekripsi kunci privat, sign/verify payload
+- [ ] Halaman `/pin`: buat dan ganti (lupa PIN = kunci baru); kunci 15 menit setelah 5 kali salah
+- [ ] `/api/sign` meminta PIN dan memakai kunci pengguna (`sig_version = 2`)
+- [ ] `/api/verify` memilih cara verifikasi dari `sig_version` dan `hash_alg`
+- **Uji Fase:**
+  - [ ] Dokumen baru → ASLI; dokumen lama → tetap ASLI
+  - [ ] PIN salah ditolak dan terkunci setelah 5 kali
+  - [ ] PIN dan kunci privat tidak muncul di log atau respons
+
+## FASE 15 — Peran & Admin
+- [ ] Tabel `profiles`, diisi otomatis saat login (peran default `klien`)
+- [ ] Pengguna menjadikan akun pertama `admin` lewat SQL Editor *(tindakan pengguna)*
+- [ ] Pengecekan peran di server; halaman `/admin` sederhana; menu navbar sesuai peran
+- **Uji Fase:**
+  - [ ] Non-admin tidak bisa membuka `/admin` atau memanggil API-nya
+
+## FASE 16 — Kontrak Jasa Hukum
+- [ ] Tabel `contracts`, `contract_signatures`, `audit_logs`, RLS aktif
+- [ ] `/kontrak/baru`: form klien + pilih pengacara (bukan diri sendiri)
+- [ ] Pengacara meninjau: isi biaya dan masa berlaku, atau tolak; buat PDF draf dari templat
+- [ ] Klien membaca draf, tanda tangan dengan PIN atau menolak
+- [ ] Pengacara tanda tangan: buat PDF final ber-QR, hitung hash, simpan juga ke `documents`
+- [ ] `/kontrak` dan `/kontrak/[id]`: daftar, status, unduh, riwayat aktivitas
+- [ ] Cabut kontrak final oleh pengacara, wajib alasan
+- [ ] Setiap perubahan status dicek urutannya di server dan dicatat di `audit_logs`
+- **Uji Fase:**
+  - [ ] Alur lengkap sampai FINAL
+  - [ ] Pengacara tidak bisa tanda tangan sebelum klien
+  - [ ] Akun lain tidak bisa membuka atau mengubah kontrak
+  - [ ] Penolakan di kedua tahap berjalan
+
+## FASE 17 — Verifikasi, Teks, dan Rilis
+- [ ] `/verifikasi/[id]`: untuk kontrak tampilkan dua penanda tangan tanpa data rahasia
+- [ ] Sesuaikan teks beranda ke tema jasa hukum + keterangan "contoh untuk tugas kuliah"
+- [ ] Perbarui `DOKUMENTASI_PROYEK.md`
+- [ ] `npm run lint` dan `npm run build` bersih
+- [ ] Pengguna menambahkan `KEY_PEPPER` di Vercel *(tindakan pengguna)*
+- [ ] Merge ke `main`, deploy
+- **Uji Fase:**
+  - [ ] Di produksi, dari HP: alur kontrak, ASLI, DIUBAH, DICABUT, dan dokumen lama
+
+---
+
 ## 🔑 KEPUTUSAN
 > Catat keputusan penting di sini (format: tanggal — keputusan — alasan).
 
@@ -238,9 +305,16 @@
 - 2026-11-25 — Batas Ukuran Berkas: Disesuaikan menjadi **4 MB** (sebelumnya 10 MB) untuk menjamin kompatibilitas batas payload 4.5 MB pada fungsi Serverless Vercel.
 - 2026-11-25 — Rate Limiting: Dipertahankan **in-memory sliding window** dengan catatan keterbatasan pada serverless (per-instance limiter) untuk kesederhanaan arsitektur tanpa dependensi Redis berbayar.
 - 2026-11-25 — Database Pool: Dibatasi **maksimal 3 koneksi** dan idle timeout 10 detik per serverless instance pada lib/db.ts.
+- 2026-12-11 — Revisi besar: tema **kontrak jasa hukum**, peran klien/pengacara/admin.
+- 2026-12-11 — Kunci RSA per pengguna dengan PIN 6 angka; SHA3-256 untuk dokumen baru.
+- 2026-12-11 — QR tetap link + ID (tidak harus sama persis dengan diagram slide hlm. 9).
+- 2026-12-11 — PDF kontrak disimpan di database; file TTD umum tetap tidak disimpan.
 
 ## 🧱 CATATAN & MASALAH
-> none
+> - **Tindakan pengguna dibutuhkan (Fase 12):**
+>   1. Cadangkan database Supabase sebelum perubahan skema di fase berikutnya.
+>   2. Isi `KEY_PEPPER` di `.env.local` dengan string acak panjang (dan simpan cadangannya di tempat aman, jangan di-commit).
+> - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
 
 
 
