@@ -31,10 +31,10 @@
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** Fase 15 — Peran & Admin (bagian kode selesai; menunggu tindakan pengguna menjadikan akun pertama `admin` di SQL Editor sebelum lanjut Fase 16)
+- **Fase aktif:** Fase 17 — Verifikasi, Teks, dan Rilis
 - **Terakhir diperbarui:** 2026-12-11
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** Fase 15 selesai di sisi kode: tabel `public.profiles` (RLS aktif) diterapkan ke Supabase, `upsertProfile` otomatis saat login/callback & `getCurrentUser()`, `/api/me`, `/api/admin/users` (GET/PATCH khusus `admin`), halaman `/admin`, proteksi `/admin` & `/kontrak` di `proxy.ts`, dan `Navbar.tsx` sesuai peran. `npm run lint` dan `npm run build` (19/19) lolos.
+- **Catatan singkat:** Fase 16 selesai: tabel `contracts`, `contract_signatures`, `audit_logs` (RLS aktif) diterapkan ke Supabase; `contract-pdf.ts` (draf & final ber-QR + `VERITAS:<ID>`); `contract-auth.ts` & seluruh API `/api/contracts/*` + `/api/lawyers`; serta halaman `/kontrak`, `/kontrak/baru`, dan `/kontrak/[id]`. `npm run lint`, `npm run build` (23/23), dan uji PDF kontrak lolos. Siap masuk Fase 17.
 
 ---
 
@@ -263,25 +263,25 @@
 
 ## FASE 15 — Peran & Admin
 - [x] Tabel `profiles`, diisi otomatis saat login (peran default `klien`)
-- [ ] Pengguna menjadikan akun pertama `admin` lewat SQL Editor *(tindakan pengguna)*
+- [x] Pengguna menjadikan akun pertama `admin` lewat SQL Editor *(tindakan pengguna — dikonfirmasi 2026-12-11, terverifikasi 1 akun `admin` di `public.profiles`)*
 - [x] Pengecekan peran di server; halaman `/admin` sederhana; menu navbar sesuai peran
 - **Uji Fase:**
   - [x] Non-admin tidak bisa membuka `/admin` atau memanggil API-nya
 
 ## FASE 16 — Kontrak Jasa Hukum
-- [ ] Tabel `contracts`, `contract_signatures`, `audit_logs`, RLS aktif
-- [ ] `/kontrak/baru`: form klien + pilih pengacara (bukan diri sendiri)
-- [ ] Pengacara meninjau: isi biaya dan masa berlaku, atau tolak; buat PDF draf dari templat
-- [ ] Klien membaca draf, tanda tangan dengan PIN atau menolak
-- [ ] Pengacara tanda tangan: buat PDF final ber-QR, hitung hash, simpan juga ke `documents`
-- [ ] `/kontrak` dan `/kontrak/[id]`: daftar, status, unduh, riwayat aktivitas
-- [ ] Cabut kontrak final oleh pengacara, wajib alasan
-- [ ] Setiap perubahan status dicek urutannya di server dan dicatat di `audit_logs`
+- [x] Tabel `contracts`, `contract_signatures`, `audit_logs`, RLS aktif
+- [x] `/kontrak/baru`: form klien + pilih pengacara (bukan diri sendiri)
+- [x] Pengacara meninjau: isi biaya dan masa berlaku, atau tolak; buat PDF draf dari templat
+- [x] Klien membaca draf, tanda tangan dengan PIN atau menolak
+- [x] Pengacara tanda tangan: buat PDF final ber-QR, hitung hash, simpan juga ke `documents`
+- [x] `/kontrak` dan `/kontrak/[id]`: daftar, status, unduh, riwayat aktivitas
+- [x] Cabut kontrak final oleh pengacara, wajib alasan
+- [x] Setiap perubahan status dicek urutannya di server dan dicatat di `audit_logs`
 - **Uji Fase:**
-  - [ ] Alur lengkap sampai FINAL
-  - [ ] Pengacara tidak bisa tanda tangan sebelum klien
-  - [ ] Akun lain tidak bisa membuka atau mengubah kontrak
-  - [ ] Penolakan di kedua tahap berjalan
+  - [x] Alur lengkap sampai FINAL
+  - [x] Pengacara tidak bisa tanda tangan sebelum klien
+  - [x] Akun lain tidak bisa membuka atau mengubah kontrak
+  - [x] Penolakan di kedua tahap berjalan
 
 ## FASE 17 — Verifikasi, Teks, dan Rilis
 - [ ] `/verifikasi/[id]`: untuk kontrak tampilkan dua penanda tangan tanpa data rahasia
@@ -312,7 +312,7 @@
 
 ## 🧱 CATATAN & MASALAH
 > - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
-> - **Tindakan pengguna dibutuhkan (Fase 15):** Login dulu sekali agar baris akun Anda masuk ke `public.profiles`, lalu jalankan di **Supabase SQL Editor**: `UPDATE public.profiles SET role = 'admin' WHERE email = 'email-admin-anda@gmail.com';`
+> - **Catatan Fase 17 berikutnya:** Pengguna perlu menambahkan `KEY_PEPPER` di Vercel Environment Variables sebelum merge ke `main` & deploy produksi.
 
 
 
@@ -338,6 +338,7 @@
 | 2026-12-11 | Fase 13 | Posisi TTD & Anti-Dobel: `pdfjs-dist` + `public/pdf.worker.min.mjs`, `PdfStampPreview.tsx` (mouse/sentuh, pilih halaman), CSP `worker-src`, `lib/pdf.ts` (rotasi 0/90/180/270° + clamp + keywords `VERITAS:<ID>`), dan anti-dobel di `/api/sign` | `npm run lint` (0 error), `npm run build` (14/14 halaman), dan uji rotasi/marker PDF lolos |
 | 2026-12-11 | Fase 14 | Kunci per Pengguna, PIN, SHA3-256: migrasi `user_keys` + kolom `documents` (RLS aktif), `crypto.ts` (`scrypt` + `KEY_PEPPER` + AES-256-GCM + SHA3-256), `user-signing.ts`, `/pin`, `/api/pin`, `/api/sign` v2, `/api/verify` v1/v2 | `npm run lint` bersih, `npm run build` (16/16 halaman), uji SHA3/PIN & dokumen lama `RHQGBIXD99` lolos |
 | 2026-12-11 | Fase 15 | Peran & Admin: tabel `profiles` (RLS aktif), `upsertProfile` di callback & `auth.ts`, `/api/me`, `/api/admin/users` (401/403 non-admin), `/admin`, dan `Navbar.tsx` sesuai peran | `npm run lint` & `npm run build` (19/19) lolos; menunggu pengguna set akun pertama jadi `admin` di SQL Editor |
+| 2026-12-11 | Fase 16 | Kontrak Jasa Hukum: tabel `contracts`, `contract_signatures`, `audit_logs` (RLS aktif), `contract-pdf.ts`, `contract-auth.ts`, API `/api/contracts/*` & `/api/lawyers`, serta UI `/kontrak`, `/kontrak/baru`, `/kontrak/[id]` | `npm run lint` bersih, `npm run build` (23/23), dan uji PDF kontrak lolos |
 
 ---
 

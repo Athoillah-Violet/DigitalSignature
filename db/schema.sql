@@ -66,10 +66,65 @@ create table if not exists public.profiles (
 
 create index if not exists idx_profiles_role on public.profiles(role);
 
--- 5. Row Level Security (RLS)
+-- 5. Tabel contracts (kontrak jasa hukum klien - pengacara)
+create table if not exists public.contracts (
+  id text primary key,
+  client_id uuid not null references auth.users(id),
+  lawyer_id uuid not null references auth.users(id),
+  client_name text not null,
+  service_type text not null,
+  description text not null,
+  fee numeric,
+  valid_until date,
+  status text not null default 'DIAJUKAN' check (
+    status in ('DIAJUKAN', 'MENUNGGU_KLIEN', 'MENUNGGU_PENGACARA', 'FINAL', 'DITOLAK', 'DICABUT')
+  ),
+  draft_pdf bytea,
+  draft_hash text,
+  final_pdf bytea,
+  final_hash text,
+  reason text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_contracts_client_id on public.contracts(client_id);
+create index if not exists idx_contracts_lawyer_id on public.contracts(lawyer_id);
+create index if not exists idx_contracts_status on public.contracts(status);
+
+-- 6. Tabel contract_signatures (tanda tangan kriptografis klien & pengacara)
+create table if not exists public.contract_signatures (
+  id serial primary key,
+  contract_id text not null references public.contracts(id) on delete cascade,
+  user_id uuid not null references auth.users(id),
+  role text not null,
+  signer_name text not null,
+  key_id text not null,
+  signed_payload text not null,
+  signature text not null,
+  signed_at timestamptz not null default now()
+);
+
+create index if not exists idx_contract_signatures_contract_id on public.contract_signatures(contract_id);
+
+-- 7. Tabel audit_logs (jejak perubahan status kontrak)
+create table if not exists public.audit_logs (
+  id serial primary key,
+  contract_id text not null references public.contracts(id) on delete cascade,
+  actor_id uuid not null references auth.users(id),
+  action text not null,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_audit_logs_contract_id on public.audit_logs(contract_id);
+
+-- 8. Row Level Security (RLS)
 -- Aktifkan RLS pada semua tabel TANPA policy publik
 -- Semua operasi data dijalankan melalui backend server menggunakan DATABASE_URL.
 alter table public.documents enable row level security;
 alter table public.signing_keys enable row level security;
 alter table public.user_keys enable row level security;
 alter table public.profiles enable row level security;
+alter table public.contracts enable row level security;
+alter table public.contract_signatures enable row level security;
+alter table public.audit_logs enable row level security;

@@ -306,4 +306,373 @@ export async function updateUserRole(userId: string, role: UserRole): Promise<Pr
   return rows[0] || null;
 }
 
+export async function getProfileByUserId(userId: string): Promise<ProfileRecord | null> {
+  const { rows } = await pool.query(
+    `SELECT * FROM public.profiles WHERE user_id = $1 LIMIT 1;`,
+    [userId],
+  );
+  return rows[0] || null;
+}
+
+export type ContractStatus =
+  | 'DIAJUKAN'
+  | 'MENUNGGU_KLIEN'
+  | 'MENUNGGU_PENGACARA'
+  | 'FINAL'
+  | 'DITOLAK'
+  | 'DICABUT';
+
+export interface ContractRecord {
+  id: string;
+  client_id: string;
+  lawyer_id: string;
+  client_name: string;
+  lawyer_name?: string;
+  service_type: string;
+  description: string;
+  fee: string | null;
+  valid_until: string | null;
+  status: ContractStatus;
+  draft_pdf: Buffer | null;
+  draft_hash: string | null;
+  final_pdf: Buffer | null;
+  final_hash: string | null;
+  reason: string | null;
+  created_at: Date;
+}
+
+export interface ContractSignatureRecord {
+  id: number;
+  contract_id: string;
+  user_id: string;
+  role: string;
+  signer_name: string;
+  key_id: string;
+  signed_payload: string;
+  signature: string;
+  signed_at: Date;
+}
+
+export interface AuditLogRecord {
+  id: number;
+  contract_id: string;
+  actor_id: string;
+  actor_name?: string;
+  action: string;
+  note: string | null;
+  created_at: Date;
+}
+
+export async function createContract(params: {
+  id: string;
+  clientId: string;
+  lawyerId: string;
+  clientName: string;
+  serviceType: string;
+  description: string;
+}): Promise<ContractRecord> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO public.contracts (id, client_id, lawyer_id, client_name, service_type, description, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'DIAJUKAN')
+       RETURNING *;`,
+      [params.id, params.clientId, params.lawyerId, params.clientName, params.serviceType, params.description],
+    );
+    await client.query(
+      `INSERT INTO public.audit_logs (contract_id, actor_id, action, note)
+       VALUES ($1, $2, 'DIAJUKAN', $3);`,
+      [params.id, params.clientId, `Pengajuan kontrak (${params.serviceType})`],
+    );
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getContractById(id: string): Promise<ContractRecord | null> {
+  const { rows } = await pool.query(
+    `SELECT c.*, p.full_name AS lawyer_name
+     FROM public.contracts c
+     LEFT JOIN public.profiles p ON p.user_id = c.lawyer_id
+     WHERE c.id = $1
+     LIMIT 1;`,
+    [id],
+  );
+  return rows[0] || null;
+}
+
+export async function listContractsForUser(userId: string): Promise<Omit<ContractRecord, 'draft_pdf' | 'final_pdf'>[]> {
+  const { rows } = await pool.query(
+    `SELECT c.id, c.client_id, c.lawyer_id, c.client_name, p.full_name AS lawyer_name,
+            c.service_type, c.description, c.fee, c.valid_until, c.status,
+            c.draft_hash, c.final_hash, c.reason, c.created_at
+     FROM public.contracts c
+     LEFT JOIN public.profiles p ON p.user_id = c.lawyer_id
+     WHERE c.client_id = $1 OR c.lawyer_id = $1
+     ORDER BY c.created_at DESC;`,
+    [userId],
+  );
+  return rows;
+}
+
+export async function reviewContractToDraft(params: {
+  contractId: string;
+  lawyerId: string;
+  fee: number;
+  validUntil: string;
+  draftPdf: Buffer;
+  draftHash: string;
+}): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rowCount } = await client.query(
+      `UPDATE public.contracts
+       SET fee = $1, valid_until = $2, draft_pdf = $3, draft_hash = $4, status = 'MENUNGGU_KLIEN'
+       WHERE id = $5 AND lawyer_id = $6 AND status = 'DIAJUKAN';`,
+      [params.fee, params.validUntil, params.draftPdf, params.draftHash, params.contractId, params.lawyerId],
+    );
+    if ((rowCount ?? 0) === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query(
+      `INSERT INTO public.audit_logs (contract_id, actor_id, action, note)
+       VALUES ($1, $2, 'MENUNGGU_KLIEN', $3);`,
+      [params.contractId, params.lawyerId, `Draf dibuat (biaya: ${params.fee}, berlaku s.d. ${params.validUntil})`],
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function rejectContract(params: {
+  contractId: string;
+  actorId: string;
+  expectedStatus: 'DIAJUKAN' | 'MENUNGGU_KLIEN';
+  reason: string;
+}): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ownerCol = params.expectedStatus === 'DIAJUKAN' ? 'lawyer_id' : 'client_id';
+    const { rowCount } = await client.query(
+      `UPDATE public.contracts
+       SET status = 'DITOLAK', reason = $1
+       WHERE id = $2 AND ${ownerCol} = $3 AND status = $4;`,
+      [params.reason, params.contractId, params.actorId, params.expectedStatus],
+    );
+    if ((rowCount ?? 0) === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query(
+      `INSERT INTO public.audit_logs (contract_id, actor_id, action, note)
+       VALUES ($1, $2, 'DITOLAK', $3);`,
+      [params.contractId, params.actorId, params.reason],
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function signContractAsClient(params: {
+  contractId: string;
+  clientId: string;
+  signerName: string;
+  keyId: string;
+  signedPayload: string;
+  signature: string;
+  signedAt: Date;
+}): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rowCount } = await client.query(
+      `UPDATE public.contracts
+       SET status = 'MENUNGGU_PENGACARA'
+       WHERE id = $1 AND client_id = $2 AND status = 'MENUNGGU_KLIEN';`,
+      [params.contractId, params.clientId],
+    );
+    if ((rowCount ?? 0) === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query(
+      `INSERT INTO public.contract_signatures (
+        contract_id, user_id, role, signer_name, key_id, signed_payload, signature, signed_at
+      ) VALUES ($1, $2, 'klien', $3, $4, $5, $6, $7);`,
+      [
+        params.contractId,
+        params.clientId,
+        params.signerName,
+        params.keyId,
+        params.signedPayload,
+        params.signature,
+        params.signedAt,
+      ],
+    );
+    await client.query(
+      `INSERT INTO public.audit_logs (contract_id, actor_id, action, note)
+       VALUES ($1, $2, 'MENUNGGU_PENGACARA', 'Klien menandatangani draf kontrak');`,
+      [params.contractId, params.clientId],
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function finalizeContractAsLawyer(params: {
+  contractId: string;
+  lawyerId: string;
+  lawyerName: string;
+  lawyerEmail: string;
+  keyId: string;
+  finalPdf: Buffer;
+  finalHash: string;
+  signedPayload: string;
+  signature: string;
+  signedAt: Date;
+}): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rowCount } = await client.query(
+      `UPDATE public.contracts
+       SET final_pdf = $1, final_hash = $2, status = 'FINAL'
+       WHERE id = $3 AND lawyer_id = $4 AND status = 'MENUNGGU_PENGACARA';`,
+      [params.finalPdf, params.finalHash, params.contractId, params.lawyerId],
+    );
+    if ((rowCount ?? 0) === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query(
+      `INSERT INTO public.contract_signatures (
+        contract_id, user_id, role, signer_name, key_id, signed_payload, signature, signed_at
+      ) VALUES ($1, $2, 'pengacara', $3, $4, $5, $6, $7);`,
+      [
+        params.contractId,
+        params.lawyerId,
+        params.lawyerName,
+        params.keyId,
+        params.signedPayload,
+        params.signature,
+        params.signedAt,
+      ],
+    );
+    await client.query(
+      `INSERT INTO public.documents (
+        id, doc_hash, signature, user_id, signer_name, signer_email, file_name, key_id,
+        hash_alg, sig_version, signed_payload, contract_id, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'sha3-256', 2, $9, $1, 'valid');`,
+      [
+        params.contractId,
+        params.finalHash,
+        params.signature,
+        params.lawyerId,
+        params.lawyerName,
+        params.lawyerEmail,
+        `kontrak-${params.contractId}-final.pdf`,
+        params.keyId,
+        params.signedPayload,
+      ],
+    );
+    await client.query(
+      `INSERT INTO public.audit_logs (contract_id, actor_id, action, note)
+       VALUES ($1, $2, 'FINAL', 'Pengacara menandatangani kontrak dan menerbitkan PDF final');`,
+      [params.contractId, params.lawyerId],
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function revokeFinalContract(params: {
+  contractId: string;
+  lawyerId: string;
+  reason: string;
+}): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rowCount } = await client.query(
+      `UPDATE public.contracts
+       SET status = 'DICABUT', reason = $1
+       WHERE id = $2 AND lawyer_id = $3 AND status = 'FINAL';`,
+      [params.reason, params.contractId, params.lawyerId],
+    );
+    if ((rowCount ?? 0) === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query(
+      `UPDATE public.documents
+       SET status = 'revoked', revoke_reason = $1
+       WHERE contract_id = $2 OR id = $2;`,
+      [params.reason, params.contractId],
+    );
+    await client.query(
+      `INSERT INTO public.audit_logs (contract_id, actor_id, action, note)
+       VALUES ($1, $2, 'DICABUT', $3);`,
+      [params.contractId, params.lawyerId, params.reason],
+    );
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listContractSignatures(contractId: string): Promise<ContractSignatureRecord[]> {
+  const { rows } = await pool.query(
+    `SELECT * FROM public.contract_signatures
+     WHERE contract_id = $1
+     ORDER BY signed_at ASC;`,
+    [contractId],
+  );
+  return rows;
+}
+
+export async function listContractAuditLogs(contractId: string): Promise<AuditLogRecord[]> {
+  const { rows } = await pool.query(
+    `SELECT a.*, p.full_name AS actor_name
+     FROM public.audit_logs a
+     LEFT JOIN public.profiles p ON p.user_id = a.actor_id
+     WHERE a.contract_id = $1
+     ORDER BY a.created_at ASC;`,
+    [contractId],
+  );
+  return rows;
+}
+
 export default pool;
