@@ -33,7 +33,10 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isProtected = pathname.startsWith('/tanda-tangan') || pathname.startsWith('/riwayat');
+  const isProtected =
+    pathname.startsWith('/tanda-tangan') ||
+    pathname.startsWith('/riwayat') ||
+    pathname.startsWith('/pin');
 
   // Proteksi rute: arahkan ke /masuk jika belum login
   if (isProtected && !user) {

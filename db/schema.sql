@@ -11,23 +11,53 @@ create table if not exists public.documents (
   file_name text,
   key_id text not null,
   status text not null default 'valid' check (status in ('valid', 'revoked')),
+  hash_alg text not null default 'sha256',
+  sig_version integer not null default 1,
+  signed_payload text,
+  contract_id text,
+  revoke_reason text,
   created_at timestamptz not null default now()
 );
 
--- Index pada user_id untuk mempercepat kueri riwayat dokumen milik pengguna
+-- Tambah kolom baru secara aman pada tabel documents yang sudah ada
+alter table public.documents add column if not exists hash_alg text not null default 'sha256';
+alter table public.documents add column if not exists sig_version integer not null default 1;
+alter table public.documents add column if not exists signed_payload text;
+alter table public.documents add column if not exists contract_id text;
+alter table public.documents add column if not exists revoke_reason text;
+
+-- Index pada user_id dan status untuk mempercepat kueri riwayat dokumen milik pengguna
 create index if not exists idx_documents_user_id on public.documents(user_id);
 create index if not exists idx_documents_status on public.documents(status);
+create index if not exists idx_documents_hash on public.documents(doc_hash);
 
--- 2. Tabel signing_keys (opsional, untuk rotasi kunci verifikasi publik)
+-- 2. Tabel signing_keys (kunci server lama untuk verifikasi dokumen sig_version = 1)
 create table if not exists public.signing_keys (
   key_id text primary key,
   public_key_pem text not null,
   created_at timestamptz not null default now()
 );
 
--- 3. Row Level Security (RLS)
--- Aktifkan RLS pada kedua tabel TANPA policy publik
--- Hal ini memastikan tabel tidak dapat dibaca/ditulis langsung dari klien menggunakan publishable/anon key.
+-- 3. Tabel user_keys (kunci RSA-2048 per pengguna, private key terenkripsi AES-256-GCM + scrypt(PIN + KEY_PEPPER))
+create table if not exists public.user_keys (
+  key_id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  public_key_pem text not null,
+  encrypted_private_key text not null,
+  salt text not null,
+  iv text not null,
+  auth_tag text not null,
+  active boolean not null default true,
+  failed_attempts integer not null default 0,
+  locked_until timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_user_keys_user_id on public.user_keys(user_id);
+
+-- 4. Row Level Security (RLS)
+-- Aktifkan RLS pada semua tabel TANPA policy publik
 -- Semua operasi data dijalankan melalui backend server menggunakan DATABASE_URL.
 alter table public.documents enable row level security;
 alter table public.signing_keys enable row level security;
+alter table public.user_keys enable row level security;

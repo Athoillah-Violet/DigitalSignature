@@ -23,6 +23,11 @@ export interface DocumentRecord {
   file_name: string | null;
   key_id: string;
   status: 'valid' | 'revoked';
+  hash_alg: string;
+  sig_version: number;
+  signed_payload: string | null;
+  contract_id: string | null;
+  revoke_reason: string | null;
   created_at: Date;
 }
 
@@ -35,6 +40,24 @@ export interface InsertDocumentParams {
   signer_email: string;
   file_name?: string | null;
   key_id: string;
+  hash_alg?: string;
+  sig_version?: number;
+  signed_payload?: string | null;
+  contract_id?: string | null;
+}
+
+export interface UserKeyRecord {
+  key_id: string;
+  user_id: string;
+  public_key_pem: string;
+  encrypted_private_key: string;
+  salt: string;
+  iv: string;
+  auth_tag: string;
+  active: boolean;
+  failed_attempts: number;
+  locked_until: Date | null;
+  created_at: Date;
 }
 
 /**
@@ -43,8 +66,9 @@ export interface InsertDocumentParams {
 export async function insertDocument(doc: InsertDocumentParams): Promise<DocumentRecord> {
   const query = `
     INSERT INTO public.documents (
-      id, doc_hash, signature, user_id, signer_name, signer_email, file_name, key_id, status
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'valid')
+      id, doc_hash, signature, user_id, signer_name, signer_email, file_name, key_id,
+      hash_alg, sig_version, signed_payload, contract_id, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'valid')
     RETURNING *;
   `;
   const values = [
@@ -56,6 +80,10 @@ export async function insertDocument(doc: InsertDocumentParams): Promise<Documen
     doc.signer_email,
     doc.file_name || null,
     doc.key_id,
+    doc.hash_alg || 'sha256',
+    doc.sig_version ?? 1,
+    doc.signed_payload || null,
+    doc.contract_id || null,
   ];
   const { rows } = await pool.query(query, values);
   return rows[0];
@@ -114,6 +142,111 @@ export async function revokeDocument(id: string, userId: string): Promise<boolea
   `;
   const { rowCount } = await pool.query(query, [id, userId]);
   return (rowCount ?? 0) > 0;
+}
+
+export async function getActiveUserKey(userId: string): Promise<UserKeyRecord | null> {
+  const query = `
+    SELECT * FROM public.user_keys
+    WHERE user_id = $1 AND active = true
+    ORDER BY created_at DESC
+    LIMIT 1;
+  `;
+  const { rows } = await pool.query(query, [userId]);
+  return rows[0] || null;
+}
+
+export async function getUserKeyById(keyId: string): Promise<UserKeyRecord | null> {
+  const query = `
+    SELECT * FROM public.user_keys
+    WHERE key_id = $1
+    LIMIT 1;
+  `;
+  const { rows } = await pool.query(query, [keyId]);
+  return rows[0] || null;
+}
+
+export async function createUserKeyAndDeactivateOld(params: {
+  keyId: string;
+  userId: string;
+  publicKeyPem: string;
+  encryptedPrivateKey: string;
+  salt: string;
+  iv: string;
+  authTag: string;
+}): Promise<UserKeyRecord> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'UPDATE public.user_keys SET active = false WHERE user_id = $1 AND active = true',
+      [params.userId],
+    );
+    const { rows } = await client.query(
+      `INSERT INTO public.user_keys (
+        key_id, user_id, public_key_pem, encrypted_private_key, salt, iv, auth_tag, active, failed_attempts, locked_until
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, true, 0, NULL)
+      RETURNING *;`,
+      [
+        params.keyId,
+        params.userId,
+        params.publicKeyPem,
+        params.encryptedPrivateKey,
+        params.salt,
+        params.iv,
+        params.authTag,
+      ],
+    );
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateUserKeyEncryption(params: {
+  keyId: string;
+  userId: string;
+  encryptedPrivateKey: string;
+  salt: string;
+  iv: string;
+  authTag: string;
+}): Promise<void> {
+  await pool.query(
+    `UPDATE public.user_keys
+     SET encrypted_private_key = $1, salt = $2, iv = $3, auth_tag = $4, failed_attempts = 0, locked_until = NULL
+     WHERE key_id = $5 AND user_id = $6`,
+    [params.encryptedPrivateKey, params.salt, params.iv, params.authTag, params.keyId, params.userId],
+  );
+}
+
+export async function recordPinFailure(keyId: string): Promise<{ failedAttempts: number; lockedUntil: Date | null }> {
+  const { rows } = await pool.query(
+    `UPDATE public.user_keys
+     SET failed_attempts = failed_attempts + 1,
+         locked_until = CASE
+           WHEN failed_attempts + 1 >= 5 THEN now() + interval '15 minutes'
+           ELSE locked_until
+         END
+     WHERE key_id = $1
+     RETURNING failed_attempts, locked_until;`,
+    [keyId],
+  );
+  return {
+    failedAttempts: rows[0]?.failed_attempts ?? 0,
+    lockedUntil: rows[0]?.locked_until ?? null,
+  };
+}
+
+export async function resetPinFailures(keyId: string): Promise<void> {
+  await pool.query(
+    `UPDATE public.user_keys
+     SET failed_attempts = 0, locked_until = NULL
+     WHERE key_id = $1`,
+    [keyId],
+  );
 }
 
 export default pool;

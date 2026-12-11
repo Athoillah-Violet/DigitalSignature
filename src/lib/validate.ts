@@ -4,12 +4,17 @@ import { z } from 'zod';
 // Kita batasi maksimum 4 MB agar aman dari batas 4.5 MB Vercel Serverless Function.
 export const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4 MB
 
+export const PinSchema = z
+  .string()
+  .regex(/^\d{6}$/, 'PIN harus terdiri dari tepat 6 angka.');
+
 export const SignFormSchema = z.object({
   placement: z.enum(['last', 'all']).default('last'),
   fileName: z.string().max(255).optional(),
   pageNumber: z.coerce.number().int().min(1).optional(),
   xRatio: z.coerce.number().min(0).max(1).optional(),
   yRatio: z.coerce.number().min(0).max(1).optional(),
+  pin: PinSchema.optional(),
 });
 
 /**

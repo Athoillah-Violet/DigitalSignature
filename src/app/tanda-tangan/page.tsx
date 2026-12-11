@@ -20,6 +20,7 @@ import {
   Loader2,
   FileCheck,
   ArrowLeft,
+  KeyRound,
 } from 'lucide-react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 
@@ -35,6 +36,8 @@ export default function TandaTanganPage() {
     xRatio: 0.58,
     yRatio: 0.88,
   });
+  const [hasPin, setHasPin] = useState<boolean>(true);
+  const [pin, setPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -52,11 +55,16 @@ export default function TandaTanganPage() {
 
   useEffect(() => {
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) {
         router.push('/masuk?next=/tanda-tangan');
       } else {
         setUser(data.user);
+        const pinRes = await fetch('/api/pin', { cache: 'no-store' }).catch(() => null);
+        if (pinRes && pinRes.ok) {
+          const pinData = await pinRes.json();
+          setHasPin(Boolean(pinData.hasPin));
+        }
       }
       setLoadingUser(false);
     });
@@ -78,6 +86,10 @@ export default function TandaTanganPage() {
       setErrorMessage('Silakan pilih berkas PDF terlebih dahulu.');
       return;
     }
+    if (!/^\d{6}$/.test(pin)) {
+      setErrorMessage('Masukkan PIN tanda tangan 6 angka Anda terlebih dahulu.');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -89,6 +101,7 @@ export default function TandaTanganPage() {
       formData.append('pageNumber', String(stampPos.pageNumber));
       formData.append('xRatio', stampPos.xRatio.toFixed(6));
       formData.append('yRatio', stampPos.yRatio.toFixed(6));
+      formData.append('pin', pin);
 
       const res = await fetch('/api/sign', {
         method: 'POST',
@@ -127,6 +140,7 @@ export default function TandaTanganPage() {
         blobUrl,
         fileName: finalFileName,
       });
+      setPin('');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Terjadi galat pada server saat memproses tanda tangan.';
       setErrorMessage(msg);
@@ -191,7 +205,7 @@ export default function TandaTanganPage() {
             Tanda Tangani Dokumen PDF
           </h1>
           <p className="font-mono text-xs text-[#666666] mt-3 max-w-2xl leading-relaxed">
-            Sistem menyematkan stempel QR code verifikasi dinamis, menghitung sidik jari SHA-256, dan menyegel dokumen menggunakan kunci kriptografi server.
+            Sistem menyematkan stempel QR code verifikasi, menghitung sidik jari SHA3-256, dan menyegel dokumen menggunakan kunci RSA-2048 pribadi Anda.
           </p>
         </div>
 
@@ -251,12 +265,48 @@ export default function TandaTanganPage() {
               />
             )}
 
+            {/* Input PIN 6 Angka / Peringatan Belum Ada PIN */}
+            {!hasPin ? (
+              <div className="border border-[#A63D3D] bg-[#A63D3D]/10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="font-mono text-xs text-[#A63D3D]">
+                  <span className="font-bold block uppercase mb-1">PIN Tanda Tangan Belum Diatur</span>
+                  Anda harus membuat PIN 6 angka dan pasangan kunci RSA pribadi sebelum dapat menandatangani dokumen.
+                </div>
+                <Link
+                  href="/pin"
+                  className="btn-black px-5 py-3 text-xs shrink-0 text-center"
+                >
+                  ATUR PIN SEKARANG →
+                </Link>
+              </div>
+            ) : (
+              <div className="border border-[#D6D5CF] bg-[#FAF9F5]/80 p-6">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="label-mono text-[11px] text-[#555555] flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5" /> Masukkan PIN Tanda Tangan (6 Angka)
+                  </label>
+                  <Link href="/pin" className="font-mono text-[11px] text-[#555555] hover:underline">
+                    Ganti / Lupa PIN?
+                  </Link>
+                </div>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="••••••"
+                  className="w-full sm:max-w-xs p-3 border border-[#D6D5CF] bg-[#E9E8E3] font-mono text-base tracking-[0.4em]"
+                />
+              </div>
+            )}
+
             {/* Tombol Eksekusi Tanda Tangan */}
             <div className="pt-2">
               <button
                 type="button"
                 onClick={handleSignDocument}
-                disabled={!file || isSubmitting}
+                disabled={!file || !hasPin || pin.length !== 6 || isSubmitting}
                 className="btn-black w-full py-4 text-xs tracking-[0.2em] flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (

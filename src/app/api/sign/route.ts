@@ -1,10 +1,15 @@
-import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { validatePdfBuffer, SignFormSchema } from '@/lib/validate';
 import { stampPdfWithQr, generateDocumentId, hasVeritasMarker } from '@/lib/pdf';
-import { sha256Hex, signHash, getSigningKeyId } from '@/lib/crypto';
+import {
+  sha256Hex,
+  sha3_256Hex,
+  buildSignedPayload,
+  signPayloadSha3,
+} from '@/lib/crypto';
 import { insertDocument, findDocumentByHashes } from '@/lib/db';
+import { unlockUserPrivateKey } from '@/lib/user-signing';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
@@ -66,6 +71,7 @@ export async function POST(request: Request) {
     const rawPageNumber = formData.get('pageNumber');
     const rawXRatio = formData.get('xRatio');
     const rawYRatio = formData.get('yRatio');
+    const rawPin = formData.get('pin');
 
     const parsedParams = SignFormSchema.safeParse({
       placement: rawPlacement,
@@ -73,11 +79,19 @@ export async function POST(request: Request) {
       pageNumber: rawPageNumber !== null && rawPageNumber !== '' ? rawPageNumber : undefined,
       xRatio: rawXRatio !== null && rawXRatio !== '' ? rawXRatio : undefined,
       yRatio: rawYRatio !== null && rawYRatio !== '' ? rawYRatio : undefined,
+      pin: typeof rawPin === 'string' && rawPin !== '' ? rawPin : undefined,
     });
 
     if (!parsedParams.success) {
       return NextResponse.json(
         { error: 'Parameter form tidak valid.', details: parsedParams.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    if (!parsedParams.data.pin) {
+      return NextResponse.json(
+        { error: 'PIN 6 angka wajib diisi untuk menandatangani dokumen.' },
         { status: 400 }
       );
     }
@@ -96,7 +110,7 @@ export async function POST(request: Request) {
 
     // 4b. Anti-dobel: tolak bila hash file sudah terdaftar di DB atau ada penanda VERITAS: di keywords
     const origSha256 = sha256Hex(originalPdfBuffer);
-    const origSha3 = createHash('sha3-256').update(originalPdfBuffer).digest('hex');
+    const origSha3 = sha3_256Hex(originalPdfBuffer);
     const [existingDoc, hasMarker] = await Promise.all([
       findDocumentByHashes([origSha256, origSha3]),
       hasVeritasMarker(originalPdfBuffer),
@@ -109,6 +123,15 @@ export async function POST(request: Request) {
             'Dokumen ini sudah pernah ditandatangani di VERITAS dan tidak dapat ditandatangani ulang.',
         },
         { status: 400 }
+      );
+    }
+
+    // 4c. Buka kunci privat pengguna dengan PIN 6 angka (maks 5x salah -> kunci 15 menit)
+    const unlocked = await unlockUserPrivateKey(user.id, parsedParams.data.pin);
+    if (!unlocked.ok) {
+      return NextResponse.json(
+        { error: unlocked.error },
+        { status: unlocked.status }
       );
     }
 
@@ -128,12 +151,20 @@ export async function POST(request: Request) {
       yRatio: parsedParams.data.yRatio,
     });
 
-    // 7. Hitung nilai SHA-256 dari PDF final (yang sudah ada QR code)
-    const docHash = sha256Hex(stampedPdfBuffer);
+    // 7. Hitung nilai SHA3-256 dari PDF final (yang sudah ada QR code)
+    const docHash = sha3_256Hex(stampedPdfBuffer);
 
-    // 8. Tanda tangani hash PDF final dengan kunci privat server
-    const keyId = getSigningKeyId();
-    const signature = signHash(docHash);
+    // 8. Bangun payload kanonik dan tanda tangani dengan kunci privat pengguna (sig_version = 2)
+    const signedPayload = buildSignedPayload({
+      docId,
+      docHash,
+      userId: user.id,
+      signerName: user.name,
+      role: 'klien',
+      decision: 'TTD_UMUM',
+      signedAtIso: signedAt.toISOString(),
+    });
+    const signature = signPayloadSha3(signedPayload, unlocked.privateKeyPem);
 
     // 9. Simpan rekaman verifikasi ke database PostgreSQL
     const fileName = file instanceof File ? file.name : 'dokumen.pdf';
@@ -145,7 +176,10 @@ export async function POST(request: Request) {
       signer_name: user.name,
       signer_email: user.email,
       file_name: fileName,
-      key_id: keyId,
+      key_id: unlocked.keyId,
+      hash_alg: 'sha3-256',
+      sig_version: 2,
+      signed_payload: signedPayload,
     });
 
     // 10. Kembalikan berkas PDF final untuk diunduh langsung

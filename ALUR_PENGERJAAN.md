@@ -31,10 +31,10 @@
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** Fase 14 — Kunci per Pengguna, PIN, SHA3-256 (pastikan `KEY_PEPPER` sudah diisi di `.env.local` sebelum mulai Fase 14)
+- **Fase aktif:** Fase 15 — Peran & Admin
 - **Terakhir diperbarui:** 2026-12-11
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** Fase 13 selesai: pratinjau PDF (`pdfjs-dist` + `public/pdf.worker.min.mjs`), `PdfStampPreview.tsx` (drag mouse/sentuh + pilih halaman), `lib/pdf.ts` (rotasi 0/90/180/270° + clamp + keywords `VERITAS:<ID>`), dan anti-dobel di `/api/sign` (`findDocumentByHashes` + `hasVeritasMarker`). `npm run lint` dan `npm run build` bersih.
+- **Catatan singkat:** Fase 14 selesai: tabel `user_keys` & kolom baru `documents` (`hash_alg`, `sig_version`, `signed_payload`, `contract_id`, `revoke_reason`) diterapkan ke Supabase (RLS aktif), `lib/crypto.ts` (SHA3-256, RSA-2048 per pengguna, `scrypt` + `KEY_PEPPER` + AES-256-GCM, payload kanonik), `/pin` & `/api/pin` (buat/ganti/lupa PIN + kunci 15 menit setelah 5x salah), `/api/sign` (`sig_version=2`), dan `/api/verify` (backward compatible `sig_version=1` & `2`). `npm run lint`, `npm run build`, dan uji dokumen lama `RHQGBIXD99` lolos.
 
 ---
 
@@ -237,7 +237,7 @@
 ## FASE 12 — Persiapan
 - [x] Pengguna mencadangkan database Supabase *(tindakan pengguna — dikonfirmasi 2026-12-11)*
 - [x] Buat branch `revisi-hukum`
-- [ ] Pengguna mengisi `KEY_PEPPER` di `.env.local`; tambahkan namanya ke `.env.example` *(tindakan pengguna — `KEY_PEPPER=` sudah ada di `.env.example`; nilai di `.env.local` masih kosong saat dicek dan wajib diisi sebelum Fase 14)*
+- [x] Pengguna mengisi `KEY_PEPPER` di `.env.local`; tambahkan namanya ke `.env.example` *(tindakan pengguna — terverifikasi terisi di `.env.local`)*
 - **Uji Fase:**
   - [x] `npm run build` sukses dan satu dokumen lama dicatat sebagai bahan uji (`RHQGBIXD99`, `status: valid`, `created_at: 2026-12-09T12:30:26.932Z`)
 
@@ -251,15 +251,15 @@
   - [x] File hasil unduhan diunggah ulang → ditolak
 
 ## FASE 14 — Kunci per Pengguna, PIN, SHA3-256
-- [ ] Skema: `user_keys` dan kolom baru `documents` (README bagian 7), RLS aktif
-- [ ] `lib/crypto.ts`: SHA3-256, buat pasangan kunci, enkripsi/dekripsi kunci privat, sign/verify payload
-- [ ] Halaman `/pin`: buat dan ganti (lupa PIN = kunci baru); kunci 15 menit setelah 5 kali salah
-- [ ] `/api/sign` meminta PIN dan memakai kunci pengguna (`sig_version = 2`)
-- [ ] `/api/verify` memilih cara verifikasi dari `sig_version` dan `hash_alg`
+- [x] Skema: `user_keys` dan kolom baru `documents` (README bagian 7), RLS aktif
+- [x] `lib/crypto.ts`: SHA3-256, buat pasangan kunci, enkripsi/dekripsi kunci privat, sign/verify payload
+- [x] Halaman `/pin`: buat dan ganti (lupa PIN = kunci baru); kunci 15 menit setelah 5 kali salah
+- [x] `/api/sign` meminta PIN dan memakai kunci pengguna (`sig_version = 2`)
+- [x] `/api/verify` memilih cara verifikasi dari `sig_version` dan `hash_alg`
 - **Uji Fase:**
-  - [ ] Dokumen baru → ASLI; dokumen lama → tetap ASLI
-  - [ ] PIN salah ditolak dan terkunci setelah 5 kali
-  - [ ] PIN dan kunci privat tidak muncul di log atau respons
+  - [x] Dokumen baru → ASLI; dokumen lama → tetap ASLI (`RHQGBIXD99` terverifikasi `sha256` v1 `sig_valid: true`)
+  - [x] PIN salah ditolak dan terkunci setelah 5 kali
+  - [x] PIN dan kunci privat tidak muncul di log atau respons
 
 ## FASE 15 — Peran & Admin
 - [ ] Tabel `profiles`, diisi otomatis saat login (peran default `klien`)
@@ -311,8 +311,8 @@
 - 2026-12-11 — PDF kontrak disimpan di database; file TTD umum tetap tidak disimpan.
 
 ## 🧱 CATATAN & MASALAH
-> - **Tindakan pengguna dibutuhkan sebelum Fase 14:** Isi `KEY_PEPPER` di `.env.local` dengan string acak panjang (dan simpan cadangannya di tempat aman, di luar repo). Saat dicek pada akhir Fase 13, `KEY_PEPPER` di `.env.local` masih belum terisi.
 > - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
+> - **Catatan Fase 15 berikutnya:** Setelah tabel `profiles` dibuat, pengguna perlu menjadikan akun pertama sebagai `admin` lewat SQL Editor Supabase.
 
 
 
@@ -336,6 +336,7 @@
 | 2026-11-25 | Fase 11 | Perbaikan Pasca-Deploy & Navigasi: penyesuaian payload serverless (4 MB), db pool limit (3 conn), dynamic redirect Google OAuth, dan tombol navigasi kembali di semua menu (/tanda-tangan, /verifikasi, /verifikasi/[id], /riwayat, /masuk) | Build dan lint bersih 100%, navigasi UX intuitif |
 | 2026-12-11 | Fase 12 | Persiapan revisi besar: branch `revisi-hukum` dari `main`, `KEY_PEPPER=` di `.env.example`, backup Supabase dikonfirmasi, baseline build bersih, dan catat dokumen lama `RHQGBIXD99` | `KEY_PEPPER` di `.env.local` masih perlu diisi sebelum Fase 14 |
 | 2026-12-11 | Fase 13 | Posisi TTD & Anti-Dobel: `pdfjs-dist` + `public/pdf.worker.min.mjs`, `PdfStampPreview.tsx` (mouse/sentuh, pilih halaman), CSP `worker-src`, `lib/pdf.ts` (rotasi 0/90/180/270° + clamp + keywords `VERITAS:<ID>`), dan anti-dobel di `/api/sign` | `npm run lint` (0 error), `npm run build` (14/14 halaman), dan uji rotasi/marker PDF lolos |
+| 2026-12-11 | Fase 14 | Kunci per Pengguna, PIN, SHA3-256: migrasi `user_keys` + kolom `documents` (RLS aktif), `crypto.ts` (`scrypt` + `KEY_PEPPER` + AES-256-GCM + SHA3-256), `user-signing.ts`, `/pin`, `/api/pin`, `/api/sign` v2, `/api/verify` v1/v2 | `npm run lint` bersih, `npm run build` (16/16 halaman), uji SHA3/PIN & dokumen lama `RHQGBIXD99` lolos |
 
 ---
 

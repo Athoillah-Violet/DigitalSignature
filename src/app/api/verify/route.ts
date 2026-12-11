@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDocumentById } from '@/lib/db';
-import { sha256Hex, safeEqual, verifySignature, getPublicKey } from '@/lib/crypto';
+import { getDocumentById, getUserKeyById } from '@/lib/db';
+import {
+  sha256Hex,
+  sha3_256Hex,
+  safeEqual,
+  verifySignature,
+  verifyPayloadSha3,
+  getPublicKey,
+} from '@/lib/crypto';
 import { validatePdfBuffer } from '@/lib/validate';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
@@ -116,17 +123,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Hitung hash SHA-256 dokumen yang diunggah
-    const computedHash = sha256Hex(buffer);
+    // 3. Hitung hash sesuai algoritma dokumen (sha256 untuk dokumen lama, sha3-256 untuk dokumen baru)
+    const computedHash =
+      doc.hash_alg === 'sha3-256' ? sha3_256Hex(buffer) : sha256Hex(buffer);
 
     // 4. Verifikasi kecocokan hash dengan yang ada di DB
     const hashMatch = safeEqual(computedHash, doc.doc_hash);
 
-    // 5. Verifikasi tanda tangan digital RSA menggunakan public key
+    // 5. Verifikasi tanda tangan digital sesuai sig_version
     let signatureValid = false;
     try {
-      const publicKey = getPublicKey();
-      signatureValid = verifySignature(doc.doc_hash, doc.signature, publicKey);
+      if (doc.sig_version === 2 && doc.signed_payload) {
+        const userKey = await getUserKeyById(doc.key_id);
+        if (userKey) {
+          signatureValid = verifyPayloadSha3(
+            doc.signed_payload,
+            doc.signature,
+            userKey.public_key_pem,
+          );
+        }
+      } else {
+        const publicKey = getPublicKey();
+        signatureValid = verifySignature(doc.doc_hash, doc.signature, publicKey);
+      }
     } catch (cryptoErr) {
       console.error('Error verifying digital signature:', cryptoErr);
     }
