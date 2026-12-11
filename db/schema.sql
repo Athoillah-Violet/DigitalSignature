@@ -55,9 +55,21 @@ create table if not exists public.user_keys (
 
 create index if not exists idx_user_keys_user_id on public.user_keys(user_id);
 
--- 4. Row Level Security (RLS)
+-- 4. Tabel profiles (peran pengguna: klien | pengacara | admin)
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null,
+  email text not null,
+  role text not null default 'klien' check (role in ('klien', 'pengacara', 'admin')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_profiles_role on public.profiles(role);
+
+-- 5. Row Level Security (RLS)
 -- Aktifkan RLS pada semua tabel TANPA policy publik
 -- Semua operasi data dijalankan melalui backend server menggunakan DATABASE_URL.
 alter table public.documents enable row level security;
 alter table public.signing_keys enable row level security;
 alter table public.user_keys enable row level security;
+alter table public.profiles enable row level security;

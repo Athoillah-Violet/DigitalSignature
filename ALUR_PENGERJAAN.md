@@ -31,10 +31,10 @@
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** Fase 15 — Peran & Admin
+- **Fase aktif:** Fase 15 — Peran & Admin (bagian kode selesai; menunggu tindakan pengguna menjadikan akun pertama `admin` di SQL Editor sebelum lanjut Fase 16)
 - **Terakhir diperbarui:** 2026-12-11
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** Fase 14 selesai: tabel `user_keys` & kolom baru `documents` (`hash_alg`, `sig_version`, `signed_payload`, `contract_id`, `revoke_reason`) diterapkan ke Supabase (RLS aktif), `lib/crypto.ts` (SHA3-256, RSA-2048 per pengguna, `scrypt` + `KEY_PEPPER` + AES-256-GCM, payload kanonik), `/pin` & `/api/pin` (buat/ganti/lupa PIN + kunci 15 menit setelah 5x salah), `/api/sign` (`sig_version=2`), dan `/api/verify` (backward compatible `sig_version=1` & `2`). `npm run lint`, `npm run build`, dan uji dokumen lama `RHQGBIXD99` lolos.
+- **Catatan singkat:** Fase 15 selesai di sisi kode: tabel `public.profiles` (RLS aktif) diterapkan ke Supabase, `upsertProfile` otomatis saat login/callback & `getCurrentUser()`, `/api/me`, `/api/admin/users` (GET/PATCH khusus `admin`), halaman `/admin`, proteksi `/admin` & `/kontrak` di `proxy.ts`, dan `Navbar.tsx` sesuai peran. `npm run lint` dan `npm run build` (19/19) lolos.
 
 ---
 
@@ -262,11 +262,11 @@
   - [x] PIN dan kunci privat tidak muncul di log atau respons
 
 ## FASE 15 — Peran & Admin
-- [ ] Tabel `profiles`, diisi otomatis saat login (peran default `klien`)
+- [x] Tabel `profiles`, diisi otomatis saat login (peran default `klien`)
 - [ ] Pengguna menjadikan akun pertama `admin` lewat SQL Editor *(tindakan pengguna)*
-- [ ] Pengecekan peran di server; halaman `/admin` sederhana; menu navbar sesuai peran
+- [x] Pengecekan peran di server; halaman `/admin` sederhana; menu navbar sesuai peran
 - **Uji Fase:**
-  - [ ] Non-admin tidak bisa membuka `/admin` atau memanggil API-nya
+  - [x] Non-admin tidak bisa membuka `/admin` atau memanggil API-nya
 
 ## FASE 16 — Kontrak Jasa Hukum
 - [ ] Tabel `contracts`, `contract_signatures`, `audit_logs`, RLS aktif
@@ -312,7 +312,7 @@
 
 ## 🧱 CATATAN & MASALAH
 > - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
-> - **Catatan Fase 15 berikutnya:** Setelah tabel `profiles` dibuat, pengguna perlu menjadikan akun pertama sebagai `admin` lewat SQL Editor Supabase.
+> - **Tindakan pengguna dibutuhkan (Fase 15):** Login dulu sekali agar baris akun Anda masuk ke `public.profiles`, lalu jalankan di **Supabase SQL Editor**: `UPDATE public.profiles SET role = 'admin' WHERE email = 'email-admin-anda@gmail.com';`
 
 
 
@@ -337,6 +337,7 @@
 | 2026-12-11 | Fase 12 | Persiapan revisi besar: branch `revisi-hukum` dari `main`, `KEY_PEPPER=` di `.env.example`, backup Supabase dikonfirmasi, baseline build bersih, dan catat dokumen lama `RHQGBIXD99` | `KEY_PEPPER` di `.env.local` masih perlu diisi sebelum Fase 14 |
 | 2026-12-11 | Fase 13 | Posisi TTD & Anti-Dobel: `pdfjs-dist` + `public/pdf.worker.min.mjs`, `PdfStampPreview.tsx` (mouse/sentuh, pilih halaman), CSP `worker-src`, `lib/pdf.ts` (rotasi 0/90/180/270° + clamp + keywords `VERITAS:<ID>`), dan anti-dobel di `/api/sign` | `npm run lint` (0 error), `npm run build` (14/14 halaman), dan uji rotasi/marker PDF lolos |
 | 2026-12-11 | Fase 14 | Kunci per Pengguna, PIN, SHA3-256: migrasi `user_keys` + kolom `documents` (RLS aktif), `crypto.ts` (`scrypt` + `KEY_PEPPER` + AES-256-GCM + SHA3-256), `user-signing.ts`, `/pin`, `/api/pin`, `/api/sign` v2, `/api/verify` v1/v2 | `npm run lint` bersih, `npm run build` (16/16 halaman), uji SHA3/PIN & dokumen lama `RHQGBIXD99` lolos |
+| 2026-12-11 | Fase 15 | Peran & Admin: tabel `profiles` (RLS aktif), `upsertProfile` di callback & `auth.ts`, `/api/me`, `/api/admin/users` (401/403 non-admin), `/admin`, dan `Navbar.tsx` sesuai peran | `npm run lint` & `npm run build` (19/19) lolos; menunggu pengguna set akun pertama jadi `admin` di SQL Editor |
 
 ---
 

@@ -3,30 +3,49 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, X, ArrowUpRight, User, LogOut, FileText, Plus } from 'lucide-react';
+import { Menu, X, ArrowUpRight, User, LogOut, FileText, Plus, KeyRound, Shield } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+
+type UserRole = 'klien' | 'pengacara' | 'admin';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [role, setRole] = useState<UserRole | null>(null);
   const pathname = usePathname();
   const router = useRouter();
+
+  const fetchServerRole = async () => {
+    try {
+      const res = await fetch('/api/me', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setRole(data.user?.role || null);
+      }
+    } catch {
+      setRole(null);
+    }
+  };
 
   useEffect(() => {
     const supabase = createClient();
 
-    // Ambil user saat ini
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
+      if (data.user) fetchServerRole();
     });
 
-    // Dengarkan perubahan status login
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null);
+      if (session?.user) {
+        fetchServerRole();
+      } else {
+        setRole(null);
+      }
     });
 
     return () => {
@@ -38,6 +57,7 @@ export default function Navbar() {
     const supabase = createClient();
     await supabase.auth.signOut();
     setUser(null);
+    setRole(null);
     setUserMenuOpen(false);
     setMobileMenuOpen(false);
     router.push('/');
@@ -46,10 +66,11 @@ export default function Navbar() {
 
   const navLinks = [
     { label: 'Beranda', href: '/' },
-    { label: 'Cara Kerja', href: '/#cara-kerja' },
     { label: 'Tanda Tangan', href: '/tanda-tangan' },
     { label: 'Cek Dokumen', href: '/verifikasi' },
+    ...(user && role !== 'admin' ? [{ label: 'Kontrak', href: '/kontrak' }] : []),
     ...(user ? [{ label: 'Riwayat', href: '/riwayat' }] : []),
+    ...(user && role === 'admin' ? [{ label: 'Admin', href: '/admin' }] : []),
   ];
 
   const isActive = (href: string) => {
@@ -133,8 +154,13 @@ export default function Navbar() {
 
               {userMenuOpen && (
                 <div className="absolute right-0 mt-2 w-52 bg-white border border-[#111111] shadow-xl py-1.5 z-50 flex flex-col font-mono text-xs rounded-sm animate-in fade-in zoom-in-95 duration-100">
-                  <div className="px-4 py-2 border-b border-[#D6D5CF] text-[10px] text-[#666666] truncate bg-[#FAF9F5]">
-                    {user.email}
+                  <div className="px-4 py-2 border-b border-[#D6D5CF] text-[10px] text-[#666666] bg-[#FAF9F5]">
+                    <div className="truncate">{user.email}</div>
+                    {role && (
+                      <div className="mt-1 inline-block px-1.5 py-0.5 bg-[#111111] text-[#E9E8E3] text-[9px] uppercase">
+                        PERAN: {role}
+                      </div>
+                    )}
                   </div>
                   <Link
                     href="/tanda-tangan"
@@ -152,6 +178,24 @@ export default function Navbar() {
                     <FileText className="w-3.5 h-3.5" />
                     Riwayat Dokumen
                   </Link>
+                  <Link
+                    href="/pin"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="px-4 py-2 hover:bg-[#E9E8E3] flex items-center gap-2.5 tracking-wider uppercase text-[#111111]"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    PIN &amp; Kunci
+                  </Link>
+                  {role === 'admin' && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="px-4 py-2 hover:bg-[#E9E8E3] flex items-center gap-2.5 tracking-wider uppercase text-[#111111]"
+                    >
+                      <Shield className="w-3.5 h-3.5" />
+                      Admin Peran
+                    </Link>
+                  )}
                   <div className="border-t border-[#D6D5CF] my-1" />
                   <button
                     type="button"

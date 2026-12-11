@@ -249,4 +249,61 @@ export async function resetPinFailures(keyId: string): Promise<void> {
   );
 }
 
+export type UserRole = 'klien' | 'pengacara' | 'admin';
+
+export interface ProfileRecord {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: UserRole;
+  created_at: Date;
+}
+
+export async function upsertProfile(params: {
+  userId: string;
+  fullName: string;
+  email: string;
+}): Promise<ProfileRecord> {
+  const { rows } = await pool.query(
+    `INSERT INTO public.profiles (user_id, full_name, email)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id) DO UPDATE
+       SET full_name = EXCLUDED.full_name,
+           email = EXCLUDED.email
+     RETURNING *;`,
+    [params.userId, params.fullName, params.email],
+  );
+  return rows[0];
+}
+
+export async function listAllProfiles(): Promise<ProfileRecord[]> {
+  const { rows } = await pool.query(
+    `SELECT user_id, full_name, email, role, created_at
+     FROM public.profiles
+     ORDER BY created_at ASC;`,
+  );
+  return rows;
+}
+
+export async function listLawyers(): Promise<Pick<ProfileRecord, 'user_id' | 'full_name'>[]> {
+  const { rows } = await pool.query(
+    `SELECT user_id, full_name
+     FROM public.profiles
+     WHERE role = 'pengacara'
+     ORDER BY full_name ASC;`,
+  );
+  return rows;
+}
+
+export async function updateUserRole(userId: string, role: UserRole): Promise<ProfileRecord | null> {
+  const { rows } = await pool.query(
+    `UPDATE public.profiles
+     SET role = $1
+     WHERE user_id = $2
+     RETURNING *;`,
+    [role, userId],
+  );
+  return rows[0] || null;
+}
+
 export default pool;

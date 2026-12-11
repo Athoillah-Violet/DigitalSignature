@@ -160,7 +160,7 @@ export async function POST(request: Request) {
       docHash,
       userId: user.id,
       signerName: user.name,
-      role: 'klien',
+      role: user.role,
       decision: 'TTD_UMUM',
       signedAtIso: signedAt.toISOString(),
     });

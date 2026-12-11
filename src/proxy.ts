@@ -36,7 +36,9 @@ export async function proxy(request: NextRequest) {
   const isProtected =
     pathname.startsWith('/tanda-tangan') ||
     pathname.startsWith('/riwayat') ||
-    pathname.startsWith('/pin');
+    pathname.startsWith('/pin') ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/kontrak');
 
   // Proteksi rute: arahkan ke /masuk jika belum login
   if (isProtected && !user) {
