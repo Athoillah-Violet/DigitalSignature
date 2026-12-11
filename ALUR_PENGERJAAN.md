@@ -31,10 +31,10 @@
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** Fase 12 (menunggu tindakan pengguna: backup database Supabase & isi `KEY_PEPPER` di `.env.local`)
+- **Fase aktif:** Fase 14 — Kunci per Pengguna, PIN, SHA3-256 (pastikan `KEY_PEPPER` sudah diisi di `.env.local` sebelum mulai Fase 14)
 - **Terakhir diperbarui:** 2026-12-11
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** Branch `revisi-hukum` dibuat dari `main`, `KEY_PEPPER=` ditambahkan ke `.env.example`, `npm run build` sukses (14/14 halaman), dan dokumen lama `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) dicatat sebagai bahan uji kompatibilitas. Menunggu pengguna mencadangkan database dan mengisi `KEY_PEPPER` di `.env.local`.
+- **Catatan singkat:** Fase 13 selesai: pratinjau PDF (`pdfjs-dist` + `public/pdf.worker.min.mjs`), `PdfStampPreview.tsx` (drag mouse/sentuh + pilih halaman), `lib/pdf.ts` (rotasi 0/90/180/270° + clamp + keywords `VERITAS:<ID>`), dan anti-dobel di `/api/sign` (`findDocumentByHashes` + `hasVeritasMarker`). `npm run lint` dan `npm run build` bersih.
 
 ---
 
@@ -235,20 +235,20 @@
   - [x] `npm run lint` dan `npm run build` bersih
 
 ## FASE 12 — Persiapan
-- [ ] Pengguna mencadangkan database Supabase *(tindakan pengguna)*
+- [x] Pengguna mencadangkan database Supabase *(tindakan pengguna — dikonfirmasi 2026-12-11)*
 - [x] Buat branch `revisi-hukum`
-- [ ] Pengguna mengisi `KEY_PEPPER` di `.env.local`; tambahkan namanya ke `.env.example` *(tindakan pengguna — `KEY_PEPPER=` sudah ditambahkan ke `.env.example`, menunggu pengisian nilai di `.env.local`)*
+- [ ] Pengguna mengisi `KEY_PEPPER` di `.env.local`; tambahkan namanya ke `.env.example` *(tindakan pengguna — `KEY_PEPPER=` sudah ada di `.env.example`; nilai di `.env.local` masih kosong saat dicek dan wajib diisi sebelum Fase 14)*
 - **Uji Fase:**
   - [x] `npm run build` sukses dan satu dokumen lama dicatat sebagai bahan uji (`RHQGBIXD99`, `status: valid`, `created_at: 2026-12-09T12:30:26.932Z`)
 
 ## FASE 13 — Posisi TTD & Anti-Dobel
-- [ ] Pratinjau PDF dengan `pdfjs-dist`, pilih halaman, geser kotak stempel (mouse dan sentuh); sesuaikan CSP untuk worker
-- [ ] `lib/pdf.ts`: tempel stempel sesuai posisi (rotasi halaman, tetap di dalam halaman)
-- [ ] Sisipkan penanda `VERITAS:<ID>` di keywords tanpa menghapus keywords lama
-- [ ] `/api/sign`: tolak bila hash sudah terdaftar atau penanda ada, dengan pesan yang jelas
+- [x] Pratinjau PDF dengan `pdfjs-dist`, pilih halaman, geser kotak stempel (mouse dan sentuh); sesuaikan CSP untuk worker
+- [x] `lib/pdf.ts`: tempel stempel sesuai posisi (rotasi halaman, tetap di dalam halaman)
+- [x] Sisipkan penanda `VERITAS:<ID>` di keywords tanpa menghapus keywords lama
+- [x] `/api/sign`: tolak bila hash sudah terdaftar atau penanda ada, dengan pesan yang jelas
 - **Uji Fase:**
-  - [ ] Posisi hasil sama dengan pratinjau (potret, lanskap, halaman dirotasi)
-  - [ ] File hasil unduhan diunggah ulang → ditolak
+  - [x] Posisi hasil sama dengan pratinjau (potret, lanskap, halaman dirotasi)
+  - [x] File hasil unduhan diunggah ulang → ditolak
 
 ## FASE 14 — Kunci per Pengguna, PIN, SHA3-256
 - [ ] Skema: `user_keys` dan kolom baru `documents` (README bagian 7), RLS aktif
@@ -311,9 +311,7 @@
 - 2026-12-11 — PDF kontrak disimpan di database; file TTD umum tetap tidak disimpan.
 
 ## 🧱 CATATAN & MASALAH
-> - **Tindakan pengguna dibutuhkan (Fase 12):**
->   1. Cadangkan database Supabase sebelum perubahan skema di fase berikutnya.
->   2. Isi `KEY_PEPPER` di `.env.local` dengan string acak panjang (dan simpan cadangannya di tempat aman, jangan di-commit).
+> - **Tindakan pengguna dibutuhkan sebelum Fase 14:** Isi `KEY_PEPPER` di `.env.local` dengan string acak panjang (dan simpan cadangannya di tempat aman, di luar repo). Saat dicek pada akhir Fase 13, `KEY_PEPPER` di `.env.local` masih belum terisi.
 > - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
 
 
@@ -336,6 +334,8 @@
 | 2026-11-25 | Fase 9 | Polesan & Pengujian Akhir: halaman not-found 404, error boundary bertema, icon timbangan SVG, metadata SEO & Open Graph lengkap, audit aksesibilitas & perbaikan lint | npm run lint 0 error 0 warning, npm run build lolos 14/14 static pages sukses |
 | 2026-11-25 | Fase 10 | Deploy: Repositori GitHub terhubung (branch main & master), deployment Vercel aktif, konfigurasi Supabase Auth & Google OAuth production, dokumen verifikasi operasional | Aplikasi siap pakai di domain produksi Vercel dan lokal |
 | 2026-11-25 | Fase 11 | Perbaikan Pasca-Deploy & Navigasi: penyesuaian payload serverless (4 MB), db pool limit (3 conn), dynamic redirect Google OAuth, dan tombol navigasi kembali di semua menu (/tanda-tangan, /verifikasi, /verifikasi/[id], /riwayat, /masuk) | Build dan lint bersih 100%, navigasi UX intuitif |
+| 2026-12-11 | Fase 12 | Persiapan revisi besar: branch `revisi-hukum` dari `main`, `KEY_PEPPER=` di `.env.example`, backup Supabase dikonfirmasi, baseline build bersih, dan catat dokumen lama `RHQGBIXD99` | `KEY_PEPPER` di `.env.local` masih perlu diisi sebelum Fase 14 |
+| 2026-12-11 | Fase 13 | Posisi TTD & Anti-Dobel: `pdfjs-dist` + `public/pdf.worker.min.mjs`, `PdfStampPreview.tsx` (mouse/sentuh, pilih halaman), CSP `worker-src`, `lib/pdf.ts` (rotasi 0/90/180/270° + clamp + keywords `VERITAS:<ID>`), dan anti-dobel di `/api/sign` | `npm run lint` (0 error), `npm run build` (14/14 halaman), dan uji rotasi/marker PDF lolos |
 
 ---
 

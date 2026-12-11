@@ -8,6 +8,7 @@ import TopBar from '@/components/TopBar';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import UploadBox from '@/components/UploadBox';
+import PdfStampPreview, { type StampPosition } from '@/components/PdfStampPreview';
 import {
   ShieldCheck,
   Download,
@@ -29,7 +30,11 @@ export default function TandaTanganPage() {
 
   // Form states
   const [file, setFile] = useState<File | null>(null);
-  const [placement, setPlacement] = useState<'last' | 'all'>('last');
+  const [stampPos, setStampPos] = useState<StampPosition>({
+    pageNumber: 1,
+    xRatio: 0.58,
+    yRatio: 0.88,
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -80,7 +85,10 @@ export default function TandaTanganPage() {
 
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('placement', placement);
+      formData.append('placement', 'last');
+      formData.append('pageNumber', String(stampPos.pageNumber));
+      formData.append('xRatio', stampPos.xRatio.toFixed(6));
+      formData.append('yRatio', stampPos.yRatio.toFixed(6));
 
       const res = await fetch('/api/sign', {
         method: 'POST',
@@ -233,63 +241,15 @@ export default function TandaTanganPage() {
               />
             </div>
 
-            {/* Opsi Posisi Stempel QR */}
-            <div className="border border-[#D6D5CF] bg-[#FAF9F5]/40 p-6">
-              <label className="block label-mono text-[11px] text-[#555555] mb-3">
-                Penempatan Stempel QR Code
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label
-                  className={`p-4 border flex items-start gap-3 cursor-pointer transition-all ${
-                    placement === 'last'
-                      ? 'border-[#111111] bg-[#111111]/5'
-                      : 'border-[#D6D5CF] hover:border-[#111111]'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="placement"
-                    value="last"
-                    checked={placement === 'last'}
-                    onChange={() => setPlacement('last')}
-                    className="mt-0.5 accent-[#111111]"
-                  />
-                  <div>
-                    <span className="font-mono text-xs font-bold text-[#111111] uppercase block">
-                      Halaman Terakhir (Disarankan)
-                    </span>
-                    <span className="text-xs text-[#666666] leading-relaxed block mt-1">
-                      Stempel diletakkan di bagian bawah lembar penutup dokumen.
-                    </span>
-                  </div>
-                </label>
-
-                <label
-                  className={`p-4 border flex items-start gap-3 cursor-pointer transition-all ${
-                    placement === 'all'
-                      ? 'border-[#111111] bg-[#111111]/5'
-                      : 'border-[#D6D5CF] hover:border-[#111111]'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="placement"
-                    value="all"
-                    checked={placement === 'all'}
-                    onChange={() => setPlacement('all')}
-                    className="mt-0.5 accent-[#111111]"
-                  />
-                  <div>
-                    <span className="font-mono text-xs font-bold text-[#111111] uppercase block">
-                      Semua Halaman
-                    </span>
-                    <span className="text-xs text-[#666666] leading-relaxed block mt-1">
-                      Stempel diletakkan di bagian bawah setiap lembar berkas.
-                    </span>
-                  </div>
-                </label>
-              </div>
-            </div>
+            {/* Pratinjau PDF & Posisi Stempel QR (geser mouse / sentuh) */}
+            {file && (
+              <PdfStampPreview
+                file={file}
+                signerName={signerName}
+                position={stampPos}
+                onChange={setStampPos}
+              />
+            )}
 
             {/* Tombol Eksekusi Tanda Tangan */}
             <div className="pt-2">

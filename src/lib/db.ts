@@ -75,6 +75,20 @@ export async function getDocumentById(id: string): Promise<DocumentRecord | null
 }
 
 /**
+ * Memeriksa apakah hash dokumen (SHA-256 lama atau SHA3-256) sudah pernah terdaftar
+ */
+export async function findDocumentByHashes(hashes: string[]): Promise<DocumentRecord | null> {
+  if (hashes.length === 0) return null;
+  const query = `
+    SELECT * FROM public.documents
+    WHERE doc_hash = ANY($1::text[])
+    LIMIT 1;
+  `;
+  const { rows } = await pool.query(query, [hashes]);
+  return rows[0] || null;
+}
+
+/**
  * Mengambil daftar riwayat dokumen milik user tertentu
  */
 export async function listDocumentsByUser(userId: string): Promise<DocumentRecord[]> {

@@ -1,9 +1,12 @@
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, degrees } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { customAlphabet } from 'nanoid';
 
 // Generator ID unik pendek 10 karakter huruf besar dan angka (contoh: K7F9X2QA8M)
 const generateId = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10);
+
+export const STAMP_WIDTH = 220;
+export const STAMP_HEIGHT = 64;
 
 export function generateDocumentId(): string {
   return generateId();
@@ -15,6 +18,9 @@ export interface StampPdfParams {
   signerName: string;
   signedAt: Date;
   placement?: 'last' | 'all';
+  pageNumber?: number;
+  xRatio?: number;
+  yRatio?: number;
 }
 
 export interface StampPdfResult {
@@ -24,8 +30,89 @@ export interface StampPdfResult {
 }
 
 /**
- * Menempelkan stempel QR Code dan metadata penandatangan pada halaman PDF
- * Mengembalikan buffer PDF final sebelum perhitungan SHA-256
+ * Memeriksa apakah PDF sudah memiliki penanda VERITAS:<ID> pada metadata keywords.
+ */
+export async function hasVeritasMarker(pdfBuffer: Buffer): Promise<boolean> {
+  try {
+    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const keywords = pdfDoc.getKeywords() || '';
+    return /\bVERITAS:[0-9A-Z]{6,}\b/i.test(keywords);
+  } catch {
+    return false;
+  }
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.min(Math.max(val, min), max);
+}
+
+/**
+ * Mengubah koordinat visual kiri-atas (vx, vy) dengan ukuran stempel (w, h)
+ * ke koordinat PDF (titik nol kiri-bawah) beserta rotasi drawing agar stempel
+ * tampil tegak dan tetap berada di dalam batas halaman meski halaman dirotasi.
+ */
+function resolvePdfStampTransform(
+  pageWidth: number,
+  pageHeight: number,
+  rawAngle: number,
+  xRatio?: number,
+  yRatio?: number,
+) {
+  const angle = ((rawAngle % 360) + 360) % 360;
+  const isQuarterTurn = angle === 90 || angle === 270;
+  const visW = isQuarterTurn ? pageHeight : pageWidth;
+  const visH = isQuarterTurn ? pageWidth : pageHeight;
+
+  const boxW = Math.min(STAMP_WIDTH, visW);
+  const boxH = Math.min(STAMP_HEIGHT, visH);
+
+  // Default: pojok kanan bawah dengan padding
+  const defaultVx = Math.max(0, visW - boxW - 24);
+  const defaultVy = Math.max(0, visH - boxH - 20);
+
+  const rawVx = typeof xRatio === 'number' ? xRatio * visW : defaultVx;
+  const rawVy = typeof yRatio === 'number' ? yRatio * visH : defaultVy;
+
+  const vx = clamp(rawVx, 0, Math.max(0, visW - boxW));
+  const vy = clamp(rawVy, 0, Math.max(0, visH - boxH));
+
+  // Titik kiri-bawah stempel di ruang visual: (vx, vy + boxH)
+  const visBottomY = vy + boxH;
+
+  let originX = vx;
+  let originY = pageHeight - visBottomY;
+  if (angle === 90) {
+    originX = visBottomY;
+    originY = vx;
+  } else if (angle === 180) {
+    originX = pageWidth - vx;
+    originY = visBottomY;
+  } else if (angle === 270) {
+    originX = pageWidth - visBottomY;
+    originY = pageHeight - vx;
+  }
+
+  const rad = (angle * Math.PI) / 180;
+  const cos = Math.round(Math.cos(rad));
+  const sin = Math.round(Math.sin(rad));
+
+  const toPdfPoint = (dx: number, dy: number) => ({
+    x: originX + dx * cos - dy * sin,
+    y: originY + dx * sin + dy * cos,
+  });
+
+  return {
+    toPdfPoint,
+    drawRotate: degrees(angle),
+    boxW,
+    boxH,
+  };
+}
+
+/**
+ * Menempelkan stempel QR Code dan metadata penandatangan pada halaman PDF,
+ * menyisipkan penanda VERITAS:<ID> di keywords tanpa menghapus keywords lama,
+ * dan mengembalikan buffer PDF final sebelum perhitungan hash.
  */
 export async function stampPdfWithQr({
   pdfBuffer,
@@ -33,6 +120,9 @@ export async function stampPdfWithQr({
   signerName,
   signedAt,
   placement = 'last',
+  pageNumber,
+  xRatio,
+  yRatio,
 }: StampPdfParams): Promise<StampPdfResult> {
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
   const verificationUrl = `${baseUrl}/verifikasi/${docId}`;
@@ -56,9 +146,12 @@ export async function stampPdfWithQr({
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   const totalPages = pdfDoc.getPageCount();
-  const pagesToStamp = placement === 'all'
-    ? pdfDoc.getPages()
-    : [pdfDoc.getPage(totalPages - 1)];
+  const hasCustomCoords = typeof pageNumber === 'number' && typeof xRatio === 'number' && typeof yRatio === 'number';
+  const pagesToStamp = hasCustomCoords
+    ? [pdfDoc.getPage(clamp(pageNumber - 1, 0, totalPages - 1))]
+    : placement === 'all'
+      ? pdfDoc.getPages()
+      : [pdfDoc.getPage(totalPages - 1)];
 
   // Format tanggal penandatanganan (WIB / GMT+7)
   const formattedDate = new Intl.DateTimeFormat('id-ID', {
@@ -68,81 +161,100 @@ export async function stampPdfWithQr({
   }).format(signedAt);
 
   const qrSize = 54;
-  const paddingBottom = 22;
-  const paddingLeft = 32;
 
   for (const page of pagesToStamp) {
-    const { width } = page.getSize();
-    const yPos = paddingBottom;
-    const xPos = width - paddingLeft - 220; // Posisikan di kanan bawah
+    const { width, height } = page.getSize();
+    const { toPdfPoint, drawRotate, boxW, boxH } = resolvePdfStampTransform(
+      width,
+      height,
+      page.getRotation().angle,
+      hasCustomCoords ? xRatio : undefined,
+      hasCustomCoords ? yRatio : undefined,
+    );
 
-    // Garis pembatas tipis di atas stempel
-    page.drawLine({
-      start: { x: paddingLeft, y: yPos + qrSize + 10 },
-      end: { x: width - paddingLeft, y: yPos + qrSize + 10 },
-      thickness: 0.5,
-      color: rgb(0.8, 0.8, 0.8),
+    const bgOrigin = toPdfPoint(0, 0);
+    page.drawRectangle({
+      x: bgOrigin.x,
+      y: bgOrigin.y,
+      width: boxW,
+      height: boxH,
+      rotate: drawRotate,
+      color: rgb(0.98, 0.98, 0.96),
+      borderColor: rgb(0.82, 0.81, 0.78),
+      borderWidth: 0.6,
+      opacity: 0.95,
     });
 
-    // Tempelkan gambar QR Code
+    const qrOrigin = toPdfPoint(5, 5);
     page.drawImage(qrImage, {
-      x: xPos,
-      y: yPos,
+      x: qrOrigin.x,
+      y: qrOrigin.y,
       width: qrSize,
       height: qrSize,
+      rotate: drawRotate,
     });
 
-    // Tulis teks metadata di sebelah kanan QR Code
-    const textX = xPos + qrSize + 8;
-    const textYTop = yPos + qrSize - 8;
+    const textDx = 5 + qrSize + 8;
+    const textTopDy = 5 + qrSize - 8;
 
-    // Header stempel
+    const p1 = toPdfPoint(textDx, textTopDy);
     page.drawText('VERITAS DIGITAL SIGNATURE', {
-      x: textX,
-      y: textYTop,
+      x: p1.x,
+      y: p1.y,
       size: 6.5,
       font: fontMono,
       color: rgb(0.1, 0.1, 0.1),
+      rotate: drawRotate,
     });
 
-    // Penandatangan
-    page.drawText(`Penandatangan: ${signerName.slice(0, 30)}`, {
-      x: textX,
-      y: textYTop - 11,
+    const p2 = toPdfPoint(textDx, textTopDy - 11);
+    page.drawText(`Penandatangan: ${signerName.slice(0, 26)}`, {
+      x: p2.x,
+      y: p2.y,
       size: 6.5,
       font: fontRegular,
       color: rgb(0.2, 0.2, 0.2),
+      rotate: drawRotate,
     });
 
-    // Tanggal
+    const p3 = toPdfPoint(textDx, textTopDy - 22);
     page.drawText(`Waktu: ${formattedDate} WIB`, {
-      x: textX,
-      y: textYTop - 22,
+      x: p3.x,
+      y: p3.y,
       size: 6,
       font: fontRegular,
       color: rgb(0.3, 0.3, 0.3),
+      rotate: drawRotate,
     });
 
-    // ID Dokumen
+    const p4 = toPdfPoint(textDx, textTopDy - 33);
     page.drawText(`ID: ${docId}`, {
-      x: textX,
-      y: textYTop - 33,
+      x: p4.x,
+      y: p4.y,
       size: 6.5,
       font: fontMono,
       color: rgb(0.1, 0.1, 0.1),
+      rotate: drawRotate,
     });
 
-    // Teks kecil verifikasi
+    const p5 = toPdfPoint(textDx, textTopDy - 44);
     page.drawText('Scan QR / veritas untuk cek keaslian', {
-      x: textX,
-      y: textYTop - 44,
+      x: p5.x,
+      y: p5.y,
       size: 5.5,
       font: fontRegular,
       color: rgb(0.4, 0.4, 0.4),
+      rotate: drawRotate,
     });
   }
 
-  // 3. Simpan perubahan ke buffer PDF baru
+  // 3. Sisipkan penanda VERITAS:<ID> di keywords tanpa menghapus keywords lama
+  const existingKeywords = (pdfDoc.getKeywords() || '').trim();
+  const marker = `VERITAS:${docId}`;
+  const updatedKeywords = existingKeywords ? `${existingKeywords} ${marker}` : marker;
+  pdfDoc.setKeywords([updatedKeywords]);
+
+  // 4. Simpan perubahan ke buffer PDF baru
   const stampedBytes = await pdfDoc.save();
   const stampedPdfBuffer = Buffer.from(stampedBytes);
 

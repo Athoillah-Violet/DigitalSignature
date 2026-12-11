@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
               "img-src 'self' data: blob: https://*.googleusercontent.com",
               "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
               "media-src 'self' blob:",
+              "worker-src 'self' blob:",
               "frame-ancestors 'none'",
               "form-action 'self' https://*.supabase.co https://accounts.google.com",
             ].join("; "),

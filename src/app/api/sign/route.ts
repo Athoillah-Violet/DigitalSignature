@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { validatePdfBuffer, SignFormSchema } from '@/lib/validate';
-import { stampPdfWithQr, generateDocumentId } from '@/lib/pdf';
+import { stampPdfWithQr, generateDocumentId, hasVeritasMarker } from '@/lib/pdf';
 import { sha256Hex, signHash, getSigningKeyId } from '@/lib/crypto';
-import { insertDocument } from '@/lib/db';
+import { insertDocument, findDocumentByHashes } from '@/lib/db';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
@@ -62,9 +63,16 @@ export async function POST(request: Request) {
     }
 
     const rawPlacement = formData.get('placement') || 'last';
+    const rawPageNumber = formData.get('pageNumber');
+    const rawXRatio = formData.get('xRatio');
+    const rawYRatio = formData.get('yRatio');
+
     const parsedParams = SignFormSchema.safeParse({
       placement: rawPlacement,
       fileName: file instanceof File ? file.name : undefined,
+      pageNumber: rawPageNumber !== null && rawPageNumber !== '' ? rawPageNumber : undefined,
+      xRatio: rawXRatio !== null && rawXRatio !== '' ? rawXRatio : undefined,
+      yRatio: rawYRatio !== null && rawYRatio !== '' ? rawYRatio : undefined,
     });
 
     if (!parsedParams.success) {
@@ -86,17 +94,38 @@ export async function POST(request: Request) {
       );
     }
 
+    // 4b. Anti-dobel: tolak bila hash file sudah terdaftar di DB atau ada penanda VERITAS: di keywords
+    const origSha256 = sha256Hex(originalPdfBuffer);
+    const origSha3 = createHash('sha3-256').update(originalPdfBuffer).digest('hex');
+    const [existingDoc, hasMarker] = await Promise.all([
+      findDocumentByHashes([origSha256, origSha3]),
+      hasVeritasMarker(originalPdfBuffer),
+    ]);
+
+    if (existingDoc || hasMarker) {
+      return NextResponse.json(
+        {
+          error:
+            'Dokumen ini sudah pernah ditandatangani di VERITAS dan tidak dapat ditandatangani ulang.',
+        },
+        { status: 400 }
+      );
+    }
+
     // 5. Generate ID Dokumen unik pendek
     const docId = generateDocumentId();
     const signedAt = new Date();
 
-    // 6. Tempelkan QR Code & teks metadata ke PDF (default: halaman terakhir)
+    // 6. Tempelkan QR Code & teks metadata ke PDF
     const { stampedPdfBuffer, verificationUrl } = await stampPdfWithQr({
       pdfBuffer: originalPdfBuffer,
       docId,
       signerName: user.name,
       signedAt,
       placement: parsedParams.data.placement,
+      pageNumber: parsedParams.data.pageNumber,
+      xRatio: parsedParams.data.xRatio,
+      yRatio: parsedParams.data.yRatio,
     });
 
     // 7. Hitung nilai SHA-256 dari PDF final (yang sudah ada QR code)
