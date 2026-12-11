@@ -20,8 +20,8 @@ export default function HowItWorks() {
       number: '03',
       title: 'Tanda Tangan Digital',
       icon: KeyRound,
-      desc: 'Nilai SHA-256 dari PDF final dihitung, kemudian dienkripsi menggunakan kunci privat server menjadi signature digital.',
-      detail: 'Kriptografi asimetris // RSA-2048 / P-256',
+      desc: 'Nilai SHA3-256 dihitung dan ditandatangani dengan kunci RSA-2048 pribadi pengguna yang dibuka menggunakan PIN 6 angka.',
+      detail: 'RSA-2048 per pengguna // PIN + KEY_PEPPER',
     },
     {
       number: '04',

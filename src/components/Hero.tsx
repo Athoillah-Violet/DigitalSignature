@@ -31,16 +31,23 @@ export default function Hero() {
         {/* Kiri Bawah: Kutipan & Tombol Aksi */}
         <div className="flex flex-col gap-5" data-aos="fade-up" data-aos-delay="100">
           <p className="font-serif-light text-xl sm:text-2xl text-[#333333] italic max-w-lg leading-relaxed">
-            Integritas dokumen PDF terjamin melalui tanda tangan kriptografis asimetris dan pembuktian keaslian via QR code instan.
+            Platform tanda tangan digital &amp; kontrak jasa hukum antara klien dan pengacara dengan kunci kriptografis per pengguna dan verifikasi QR code.
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              href="/tanda-tangan"
+              href="/kontrak"
               className="btn-black"
             >
-              BUAT TANDA TANGAN
+              KONTRAK JASA HUKUM
               <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+
+            <Link
+              href="/tanda-tangan"
+              className="btn-outline"
+            >
+              TTD PDF UMUM
             </Link>
 
             <Link
@@ -63,10 +70,10 @@ export default function Hero() {
             DOKUMEN TERVERIFIKASI // PROTOKOL
           </span>
           <div className="font-mono text-3xl sm:text-4xl md:text-5xl font-black text-[#111111] tracking-tight">
-            SHA-256 / 2026
+            SHA3-256 / 2026
           </div>
           <span className="label-mono text-[#777777] text-[10px] mt-1.5">
-            ZERO-FILE STORAGE // INTEGRITAS PENUH
+            CONTOH UNTUK TUGAS KULIAH // BUKAN NASIHAT HUKUM
           </span>
         </div>
       </div>

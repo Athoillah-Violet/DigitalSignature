@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDocumentById, getUserKeyById } from '@/lib/db';
+import { getDocumentById, getUserKeyById, listContractSignatures } from '@/lib/db';
 import {
   sha256Hex,
   sha3_256Hex,
@@ -13,6 +13,12 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export type VerificationStatus = 'ASLI' | 'DIUBAH' | 'TIDAK_DITEMUKAN' | 'DICABUT';
 
+export interface PublicSignerInfo {
+  role: string;
+  signer_name: string;
+  signed_at: Date;
+}
+
 export interface VerificationResponse {
   status: VerificationStatus;
   message: string;
@@ -22,6 +28,7 @@ export interface VerificationResponse {
     file_name: string | null;
     created_at: Date;
     key_id: string;
+    signers?: PublicSignerInfo[];
   };
   details?: {
     computed_hash: string;
@@ -79,6 +86,17 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const contractSigs = doc.contract_id
+      ? await listContractSignatures(doc.contract_id)
+      : [];
+    const publicSigners: PublicSignerInfo[] | undefined = doc.contract_id
+      ? contractSigs.map((s) => ({
+          role: s.role,
+          signer_name: s.signer_name,
+          signed_at: s.signed_at,
+        }))
+      : undefined;
+
     // Jika tidak ada file yang dilampirkan, hanya cek status registrasi ID
     if (!fileField || !(fileField instanceof Blob)) {
       if (doc.status === 'revoked') {
@@ -91,6 +109,7 @@ export async function POST(request: NextRequest) {
             file_name: doc.file_name,
             created_at: doc.created_at,
             key_id: doc.key_id,
+            ...(publicSigners ? { signers: publicSigners } : {}),
           },
         });
       }
@@ -104,6 +123,7 @@ export async function POST(request: NextRequest) {
           file_name: doc.file_name,
           created_at: doc.created_at,
           key_id: doc.key_id,
+          ...(publicSigners ? { signers: publicSigners } : {}),
         },
       });
     }
@@ -133,7 +153,17 @@ export async function POST(request: NextRequest) {
     // 5. Verifikasi tanda tangan digital sesuai sig_version
     let signatureValid = false;
     try {
-      if (doc.sig_version === 2 && doc.signed_payload) {
+      if (doc.contract_id && contractSigs.length >= 2) {
+        let allValid = true;
+        for (const sig of contractSigs) {
+          const uk = await getUserKeyById(sig.key_id);
+          if (!uk || !verifyPayloadSha3(sig.signed_payload, sig.signature, uk.public_key_pem)) {
+            allValid = false;
+            break;
+          }
+        }
+        signatureValid = allValid;
+      } else if (doc.sig_version === 2 && doc.signed_payload) {
         const userKey = await getUserKeyById(doc.key_id);
         if (userKey) {
           signatureValid = verifyPayloadSha3(
@@ -150,13 +180,14 @@ export async function POST(request: NextRequest) {
       console.error('Error verifying digital signature:', cryptoErr);
     }
 
-    // PRIVASI: Jangan kirim signer_email!
+    // PRIVASI: Jangan kirim signer_email, uraian perkara, atau biaya!
     const publicDocInfo = {
       id: doc.id,
       signer_name: doc.signer_name,
       file_name: doc.file_name,
       created_at: doc.created_at,
       key_id: doc.key_id,
+      ...(publicSigners ? { signers: publicSigners } : {}),
     };
 
     // 6. Cek status DICABUT

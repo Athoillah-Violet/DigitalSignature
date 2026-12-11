@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDocumentById } from '@/lib/db';
+import { getDocumentById, listContractSignatures } from '@/lib/db';
 
 export async function GET(
   _request: NextRequest,
@@ -22,8 +22,15 @@ export async function GET(
       );
     }
 
-    // PRIVASI: Sesuai README bagian 6B & ALUR_PENGERJAAN FASE 7,
-    // jangan pernah menampilkan signer_email pada data publik.
+    const signers = doc.contract_id
+      ? (await listContractSignatures(doc.contract_id)).map((s) => ({
+          role: s.role,
+          signer_name: s.signer_name,
+          signed_at: s.signed_at,
+        }))
+      : undefined;
+
+    // PRIVASI: Jangan pernah menampilkan signer_email, uraian perkara, atau biaya pada data publik.
     return NextResponse.json({
       id: doc.id,
       signer_name: doc.signer_name,
@@ -32,6 +39,7 @@ export async function GET(
       created_at: doc.created_at,
       key_id: doc.key_id,
       doc_hash: doc.doc_hash,
+      ...(signers ? { signers } : {}),
     });
   } catch (err: unknown) {
     console.error('Error in /api/document/[id]:', err);

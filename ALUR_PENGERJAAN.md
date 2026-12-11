@@ -31,10 +31,10 @@
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** Fase 17 — Verifikasi, Teks, dan Rilis
+- **Fase aktif:** Fase 17 — Verifikasi, Teks, dan Rilis (kode selesai; menunggu tindakan pengguna: isi `KEY_PEPPER` di Vercel, merge ke `main` & deploy, lalu uji di HP)
 - **Terakhir diperbarui:** 2026-12-11
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** Fase 16 selesai: tabel `contracts`, `contract_signatures`, `audit_logs` (RLS aktif) diterapkan ke Supabase; `contract-pdf.ts` (draf & final ber-QR + `VERITAS:<ID>`); `contract-auth.ts` & seluruh API `/api/contracts/*` + `/api/lawyers`; serta halaman `/kontrak`, `/kontrak/baru`, dan `/kontrak/[id]`. `npm run lint`, `npm run build` (23/23), dan uji PDF kontrak lolos. Siap masuk Fase 17.
+- **Catatan singkat:** Seluruh kode Fase 17 selesai (`api/verify` & `api/document/[id]` verifikasi 2 penanda tangan kontrak tanpa data rahasia, `ResultCard.tsx`, teks beranda jasa hukum + "contoh untuk tugas kuliah", dan `DOKUMENTASI_PROYEK.md`). `npm run lint` dan `npm run build` (23/23) bersih. Menunggu pengguna menambah `KEY_PEPPER` di Vercel lalu merge/push ke `main`.
 
 ---
 
@@ -284,10 +284,10 @@
   - [x] Penolakan di kedua tahap berjalan
 
 ## FASE 17 — Verifikasi, Teks, dan Rilis
-- [ ] `/verifikasi/[id]`: untuk kontrak tampilkan dua penanda tangan tanpa data rahasia
-- [ ] Sesuaikan teks beranda ke tema jasa hukum + keterangan "contoh untuk tugas kuliah"
-- [ ] Perbarui `DOKUMENTASI_PROYEK.md`
-- [ ] `npm run lint` dan `npm run build` bersih
+- [x] `/verifikasi/[id]`: untuk kontrak tampilkan dua penanda tangan tanpa data rahasia
+- [x] Sesuaikan teks beranda ke tema jasa hukum + keterangan "contoh untuk tugas kuliah"
+- [x] Perbarui `DOKUMENTASI_PROYEK.md`
+- [x] `npm run lint` dan `npm run build` bersih
 - [ ] Pengguna menambahkan `KEY_PEPPER` di Vercel *(tindakan pengguna)*
 - [ ] Merge ke `main`, deploy
 - **Uji Fase:**
@@ -312,7 +312,10 @@
 
 ## 🧱 CATATAN & MASALAH
 > - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
-> - **Catatan Fase 17 berikutnya:** Pengguna perlu menambahkan `KEY_PEPPER` di Vercel Environment Variables sebelum merge ke `main` & deploy produksi.
+> - **Tindakan pengguna dibutuhkan (Fase 17 Rilis):**
+>   1. Tambahkan `KEY_PEPPER` (nilai yang sama persis dengan `.env.local`) di **Vercel → Settings → Environment Variables** (Environment: Production).
+>   2. Merge branch `revisi-hukum` ke `main` dan push ke GitHub untuk memicu deploy Vercel.
+>   3. Uji di produksi dari HP: alur kontrak (3 akun), `ASLI`, `DIUBAH`, `DICABUT`, dan dokumen lama `RHQGBIXD99`.
 
 
 
@@ -339,6 +342,7 @@
 | 2026-12-11 | Fase 14 | Kunci per Pengguna, PIN, SHA3-256: migrasi `user_keys` + kolom `documents` (RLS aktif), `crypto.ts` (`scrypt` + `KEY_PEPPER` + AES-256-GCM + SHA3-256), `user-signing.ts`, `/pin`, `/api/pin`, `/api/sign` v2, `/api/verify` v1/v2 | `npm run lint` bersih, `npm run build` (16/16 halaman), uji SHA3/PIN & dokumen lama `RHQGBIXD99` lolos |
 | 2026-12-11 | Fase 15 | Peran & Admin: tabel `profiles` (RLS aktif), `upsertProfile` di callback & `auth.ts`, `/api/me`, `/api/admin/users` (401/403 non-admin), `/admin`, dan `Navbar.tsx` sesuai peran | `npm run lint` & `npm run build` (19/19) lolos; menunggu pengguna set akun pertama jadi `admin` di SQL Editor |
 | 2026-12-11 | Fase 16 | Kontrak Jasa Hukum: tabel `contracts`, `contract_signatures`, `audit_logs` (RLS aktif), `contract-pdf.ts`, `contract-auth.ts`, API `/api/contracts/*` & `/api/lawyers`, serta UI `/kontrak`, `/kontrak/baru`, `/kontrak/[id]` | `npm run lint` bersih, `npm run build` (23/23), dan uji PDF kontrak lolos |
+| 2026-12-11 | Fase 17 | Verifikasi, Teks, dan Rilis: verifikasi 2 penanda tangan kontrak (`api/verify`, `api/document/[id]`, `ResultCard.tsx`), teks beranda jasa hukum, dan `DOKUMENTASI_PROYEK.md` | `npm run lint` & `npm run build` (23/23) bersih; menunggu user tambah `KEY_PEPPER` di Vercel, merge ke `main`, & uji produksi |
 
 ---
 

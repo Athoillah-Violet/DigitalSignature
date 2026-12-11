@@ -140,7 +140,7 @@ export default function DetailVerifikasiPage({ params }: PageProps) {
                 <strong className="text-[#111111] uppercase block mb-1">
                   Catatan Batasan Kriptografi:
                 </strong>
-                Verifikasi digital menggunakan perbandingan cryptographic hash SHA-256 byte-per-byte. 
+                Verifikasi digital menggunakan perbandingan cryptographic hash SHA3-256 (atau SHA-256 untuk dokumen lama) byte-per-byte. 
                 Dokumen PDF yang diunggah harus identik 100% dengan file hasil unduhan asli. Menyimpan ulang (Re-save), mengompres, atau mengedit teks akan menyebabkan dokumen berstatus <strong>DIUBAH</strong>.
               </div>
             </div>

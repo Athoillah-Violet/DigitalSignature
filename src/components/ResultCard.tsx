@@ -13,6 +13,11 @@ interface ResultCardProps {
     file_name: string | null;
     created_at: Date | string;
     key_id: string;
+    signers?: {
+      role: string;
+      signer_name: string;
+      signed_at: Date | string;
+    }[];
   };
   details?: {
     computed_hash?: string;
@@ -139,6 +144,33 @@ export default function ResultCard({ status, message, document, details }: Resul
             </span>
             <span className="text-[#111111]">{document.key_id}</span>
           </div>
+
+          {document.signers && document.signers.length > 0 && (
+            <div className="pt-3 mt-2 border-t border-[#D6D5CF] space-y-2">
+              <span className="text-[#555555] uppercase text-[10px] block font-bold">
+                Penanda Tangan Kontrak ({document.signers.length} Pihak)
+              </span>
+              {document.signers.map((s, idx) => (
+                <div
+                  key={`${s.role}-${idx}`}
+                  className="p-2.5 border border-[#D6D5CF] bg-white/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                >
+                  <div>
+                    <span className="uppercase text-[10px] font-bold text-[#2E7D5B] mr-2">
+                      [{s.role}]
+                    </span>
+                    <span className="font-bold text-[#111111]">{s.signer_name}</span>
+                  </div>
+                  <span className="text-[10px] text-[#666666]">
+                    {new Date(s.signed_at).toLocaleString('id-ID', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
