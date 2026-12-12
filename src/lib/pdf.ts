@@ -1,4 +1,4 @@
-import { PDFDocument, rgb, StandardFonts, degrees } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, degrees, type PDFFont } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { customAlphabet } from 'nanoid';
 
@@ -16,6 +16,7 @@ export interface StampPdfParams {
   pdfBuffer: Buffer;
   docId: string;
   signerName: string;
+  lawyerName?: string;
   signedAt: Date;
   placement?: 'last' | 'all';
   pageNumber?: number;
@@ -44,6 +45,52 @@ export async function hasVeritasMarker(pdfBuffer: Buffer): Promise<boolean> {
 
 function clamp(val: number, min: number, max: number): number {
   return Math.min(Math.max(val, min), max);
+}
+
+const EXTRA_CHAR_FALLBACK: Record<string, string> = {
+  Đ: 'D',
+  đ: 'd',
+  Ø: 'O',
+  ø: 'o',
+  Ł: 'L',
+  ł: 'l',
+  ß: 'ss',
+};
+
+/**
+ * Mengganti karakter yang tidak didukung oleh font standar PDF (cek via font.getCharacterSet())
+ * agar tidak terjadi galat encoding saat menulis nama pengguna ke PDF.
+ */
+export function sanitizePdfText(text: string, font: PDFFont): string {
+  const supported = new Set(font.getCharacterSet());
+  let out = '';
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (code !== undefined && supported.has(code)) {
+      out += ch;
+      continue;
+    }
+    const mapped = EXTRA_CHAR_FALLBACK[ch];
+    if (mapped) {
+      for (const m of mapped) {
+        const mCode = m.codePointAt(0);
+        out += mCode !== undefined && supported.has(mCode) ? m : '?';
+      }
+      continue;
+    }
+    const decomposed = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+    if (decomposed && decomposed !== ch) {
+      let replaced = '';
+      for (const d of decomposed) {
+        const dCode = d.codePointAt(0);
+        replaced += dCode !== undefined && supported.has(dCode) ? d : '?';
+      }
+      out += replaced;
+    } else {
+      out += '?';
+    }
+  }
+  return out;
 }
 
 /**
@@ -118,6 +165,7 @@ export async function stampPdfWithQr({
   pdfBuffer,
   docId,
   signerName,
+  lawyerName,
   signedAt,
   placement = 'last',
   pageNumber,
@@ -195,57 +243,113 @@ export async function stampPdfWithQr({
     });
 
     const textDx = 5 + qrSize + 8;
-    const textTopDy = 5 + qrSize - 8;
+    const isDualSigner = Boolean(lawyerName);
 
-    const p1 = toPdfPoint(textDx, textTopDy);
-    page.drawText('VERITAS DIGITAL SIGNATURE', {
-      x: p1.x,
-      y: p1.y,
-      size: 6.5,
-      font: fontMono,
-      color: rgb(0.1, 0.1, 0.1),
-      rotate: drawRotate,
-    });
+    if (isDualSigner && lawyerName) {
+      const textTopDy = 5 + qrSize - 6;
 
-    const p2 = toPdfPoint(textDx, textTopDy - 11);
-    page.drawText(`Penandatangan: ${signerName.slice(0, 26)}`, {
-      x: p2.x,
-      y: p2.y,
-      size: 6.5,
-      font: fontRegular,
-      color: rgb(0.2, 0.2, 0.2),
-      rotate: drawRotate,
-    });
+      const p1 = toPdfPoint(textDx, textTopDy);
+      page.drawText(sanitizePdfText('VERITAS DIGITAL SIGNATURE', fontMono), {
+        x: p1.x,
+        y: p1.y,
+        size: 6.5,
+        font: fontMono,
+        color: rgb(0.1, 0.1, 0.1),
+        rotate: drawRotate,
+      });
 
-    const p3 = toPdfPoint(textDx, textTopDy - 22);
-    page.drawText(`Waktu: ${formattedDate} WIB`, {
-      x: p3.x,
-      y: p3.y,
-      size: 6,
-      font: fontRegular,
-      color: rgb(0.3, 0.3, 0.3),
-      rotate: drawRotate,
-    });
+      const p2 = toPdfPoint(textDx, textTopDy - 10.5);
+      page.drawText(sanitizePdfText(`Klien: ${signerName.slice(0, 28)}`, fontRegular), {
+        x: p2.x,
+        y: p2.y,
+        size: 6,
+        font: fontRegular,
+        color: rgb(0.2, 0.2, 0.2),
+        rotate: drawRotate,
+      });
 
-    const p4 = toPdfPoint(textDx, textTopDy - 33);
-    page.drawText(`ID: ${docId}`, {
-      x: p4.x,
-      y: p4.y,
-      size: 6.5,
-      font: fontMono,
-      color: rgb(0.1, 0.1, 0.1),
-      rotate: drawRotate,
-    });
+      const p3 = toPdfPoint(textDx, textTopDy - 21);
+      page.drawText(sanitizePdfText(`Pengacara: ${lawyerName.slice(0, 24)}`, fontRegular), {
+        x: p3.x,
+        y: p3.y,
+        size: 6,
+        font: fontRegular,
+        color: rgb(0.2, 0.2, 0.2),
+        rotate: drawRotate,
+      });
 
-    const p5 = toPdfPoint(textDx, textTopDy - 44);
-    page.drawText('Scan QR / veritas untuk cek keaslian', {
-      x: p5.x,
-      y: p5.y,
-      size: 5.5,
-      font: fontRegular,
-      color: rgb(0.4, 0.4, 0.4),
-      rotate: drawRotate,
-    });
+      const p4 = toPdfPoint(textDx, textTopDy - 31.5);
+      page.drawText(sanitizePdfText(`ID: ${docId}`, fontMono), {
+        x: p4.x,
+        y: p4.y,
+        size: 6.5,
+        font: fontMono,
+        color: rgb(0.1, 0.1, 0.1),
+        rotate: drawRotate,
+      });
+
+      const p5 = toPdfPoint(textDx, textTopDy - 42);
+      page.drawText(sanitizePdfText(`Disetujui: ${formattedDate} WIB`, fontRegular), {
+        x: p5.x,
+        y: p5.y,
+        size: 5.5,
+        font: fontRegular,
+        color: rgb(0.3, 0.3, 0.3),
+        rotate: drawRotate,
+      });
+    } else {
+      const textTopDy = 5 + qrSize - 8;
+
+      const p1 = toPdfPoint(textDx, textTopDy);
+      page.drawText(sanitizePdfText('VERITAS DIGITAL SIGNATURE', fontMono), {
+        x: p1.x,
+        y: p1.y,
+        size: 6.5,
+        font: fontMono,
+        color: rgb(0.1, 0.1, 0.1),
+        rotate: drawRotate,
+      });
+
+      const p2 = toPdfPoint(textDx, textTopDy - 11);
+      page.drawText(sanitizePdfText(`Penandatangan: ${signerName.slice(0, 26)}`, fontRegular), {
+        x: p2.x,
+        y: p2.y,
+        size: 6.5,
+        font: fontRegular,
+        color: rgb(0.2, 0.2, 0.2),
+        rotate: drawRotate,
+      });
+
+      const p3 = toPdfPoint(textDx, textTopDy - 22);
+      page.drawText(sanitizePdfText(`Waktu: ${formattedDate} WIB`, fontRegular), {
+        x: p3.x,
+        y: p3.y,
+        size: 6,
+        font: fontRegular,
+        color: rgb(0.3, 0.3, 0.3),
+        rotate: drawRotate,
+      });
+
+      const p4 = toPdfPoint(textDx, textTopDy - 33);
+      page.drawText(sanitizePdfText(`ID: ${docId}`, fontMono), {
+        x: p4.x,
+        y: p4.y,
+        size: 6.5,
+        font: fontMono,
+        color: rgb(0.1, 0.1, 0.1),
+        rotate: drawRotate,
+      });
+
+      const p5 = toPdfPoint(textDx, textTopDy - 44);
+      page.drawText(sanitizePdfText('Scan QR / veritas untuk cek keaslian', fontRegular), {
+        x: p5.x,
+        y: p5.y,
+        size: 5.5,
+        font: fontRegular,
+        color: rgb(0.4, 0.4, 0.4),
+        rotate: drawRotate,
+      });
+    }
   }
 
   // 3. Sisipkan penanda VERITAS:<ID> di keywords tanpa menghapus keywords lama

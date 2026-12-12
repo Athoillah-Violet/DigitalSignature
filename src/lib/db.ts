@@ -27,6 +27,7 @@ export interface DocumentRecord {
   sig_version: number;
   signed_payload: string | null;
   contract_id: string | null;
+  request_id: string | null;
   revoke_reason: string | null;
   created_at: Date;
 }
@@ -44,6 +45,7 @@ export interface InsertDocumentParams {
   sig_version?: number;
   signed_payload?: string | null;
   contract_id?: string | null;
+  request_id?: string | null;
 }
 
 export interface UserKeyRecord {
@@ -67,8 +69,8 @@ export async function insertDocument(doc: InsertDocumentParams): Promise<Documen
   const query = `
     INSERT INTO public.documents (
       id, doc_hash, signature, user_id, signer_name, signer_email, file_name, key_id,
-      hash_alg, sig_version, signed_payload, contract_id, status
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'valid')
+      hash_alg, sig_version, signed_payload, contract_id, request_id, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'valid')
     RETURNING *;
   `;
   const values = [
@@ -84,6 +86,7 @@ export async function insertDocument(doc: InsertDocumentParams): Promise<Documen
     doc.sig_version ?? 1,
     doc.signed_payload || null,
     doc.contract_id || null,
+    doc.request_id || null,
   ];
   const { rows } = await pool.query(query, values);
   return rows[0];
@@ -285,14 +288,97 @@ export async function listAllProfiles(): Promise<ProfileRecord[]> {
   return rows;
 }
 
-export async function listLawyers(): Promise<Pick<ProfileRecord, 'user_id' | 'full_name'>[]> {
+export interface LawyerProfileRecord {
+  user_id: string;
+  photo: string | null;
+  specialties: string;
+  experience_years: number | null;
+  bio: string;
+  office: string;
+  city: string;
+  rate: string;
+  updated_at: Date;
+}
+
+export interface LawyerWithProfileRecord {
+  user_id: string;
+  full_name: string;
+  photo: string | null;
+  specialties: string;
+  experience_years: number | null;
+  bio: string;
+  office: string;
+  city: string;
+  rate: string;
+  updated_at: Date | null;
+}
+
+export async function listLawyers(): Promise<LawyerWithProfileRecord[]> {
   const { rows } = await pool.query(
-    `SELECT user_id, full_name
-     FROM public.profiles
-     WHERE role = 'pengacara'
-     ORDER BY full_name ASC;`,
+    `SELECT p.user_id, p.full_name,
+            lp.photo,
+            COALESCE(lp.specialties, '') AS specialties,
+            lp.experience_years,
+            COALESCE(lp.bio, '') AS bio,
+            COALESCE(lp.office, '') AS office,
+            COALESCE(lp.city, '') AS city,
+            COALESCE(lp.rate, '') AS rate,
+            lp.updated_at
+     FROM public.profiles p
+     LEFT JOIN public.lawyer_profiles lp ON lp.user_id = p.user_id
+     WHERE p.role = 'pengacara'
+     ORDER BY p.full_name ASC;`,
   );
   return rows;
+}
+
+export async function getLawyerProfile(userId: string): Promise<LawyerProfileRecord | null> {
+  const { rows } = await pool.query(
+    `SELECT user_id, photo, specialties, experience_years, bio, office, city, rate, updated_at
+     FROM public.lawyer_profiles
+     WHERE user_id = $1
+     LIMIT 1;`,
+    [userId],
+  );
+  return rows[0] || null;
+}
+
+export async function upsertLawyerProfile(params: {
+  userId: string;
+  photo: string | null;
+  specialties: string;
+  experienceYears: number | null;
+  bio: string;
+  office: string;
+  city: string;
+  rate: string;
+}): Promise<LawyerProfileRecord> {
+  const { rows } = await pool.query(
+    `INSERT INTO public.lawyer_profiles (
+      user_id, photo, specialties, experience_years, bio, office, city, rate, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+    ON CONFLICT (user_id) DO UPDATE
+      SET photo = EXCLUDED.photo,
+          specialties = EXCLUDED.specialties,
+          experience_years = EXCLUDED.experience_years,
+          bio = EXCLUDED.bio,
+          office = EXCLUDED.office,
+          city = EXCLUDED.city,
+          rate = EXCLUDED.rate,
+          updated_at = now()
+    RETURNING *;`,
+    [
+      params.userId,
+      params.photo,
+      params.specialties,
+      params.experienceYears,
+      params.bio,
+      params.office,
+      params.city,
+      params.rate,
+    ],
+  );
+  return rows[0];
 }
 
 export async function updateUserRole(userId: string, role: UserRole): Promise<ProfileRecord | null> {
@@ -673,6 +759,227 @@ export async function listContractAuditLogs(contractId: string): Promise<AuditLo
     [contractId],
   );
   return rows;
+}
+
+export type SignRequestStatus = 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK' | 'DIBATALKAN';
+
+export interface SignRequestRecord {
+  id: string;
+  client_id: string;
+  lawyer_id: string;
+  client_name: string;
+  lawyer_name: string;
+  file_name: string;
+  status: SignRequestStatus;
+  page_number: number | null;
+  x_ratio: number | null;
+  y_ratio: number | null;
+  original_pdf: Buffer;
+  original_hash: string;
+  final_pdf: Buffer | null;
+  final_hash: string | null;
+  client_key_id: string;
+  client_payload: string;
+  client_signature: string;
+  client_signed_at: Date;
+  lawyer_key_id: string | null;
+  lawyer_payload: string | null;
+  lawyer_signature: string | null;
+  lawyer_signed_at: Date | null;
+  reason: string | null;
+  created_at: Date;
+}
+
+export type SignRequestSummary = Omit<SignRequestRecord, 'original_pdf' | 'final_pdf'> & {
+  has_final_pdf: boolean;
+};
+
+export async function findPendingSignRequestByHash(originalHash: string): Promise<{ id: string } | null> {
+  const { rows } = await pool.query(
+    `SELECT id
+     FROM public.sign_requests
+     WHERE original_hash = $1 AND status = 'MENUNGGU'
+     LIMIT 1;`,
+    [originalHash],
+  );
+  return rows[0] || null;
+}
+
+export async function createSignRequest(params: {
+  id: string;
+  clientId: string;
+  lawyerId: string;
+  clientName: string;
+  lawyerName: string;
+  fileName: string;
+  pageNumber: number | null;
+  xRatio: number | null;
+  yRatio: number | null;
+  originalPdf: Buffer;
+  originalHash: string;
+  clientKeyId: string;
+  clientPayload: string;
+  clientSignature: string;
+  clientSignedAt: Date;
+}): Promise<SignRequestRecord> {
+  const { rows } = await pool.query(
+    `INSERT INTO public.sign_requests (
+      id, client_id, lawyer_id, client_name, lawyer_name, file_name, status,
+      page_number, x_ratio, y_ratio, original_pdf, original_hash,
+      client_key_id, client_payload, client_signature, client_signed_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, 'MENUNGGU', $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    RETURNING *;`,
+    [
+      params.id,
+      params.clientId,
+      params.lawyerId,
+      params.clientName,
+      params.lawyerName,
+      params.fileName,
+      params.pageNumber,
+      params.xRatio,
+      params.yRatio,
+      params.originalPdf,
+      params.originalHash,
+      params.clientKeyId,
+      params.clientPayload,
+      params.clientSignature,
+      params.clientSignedAt,
+    ],
+  );
+  return rows[0];
+}
+
+export async function getSignRequestById(id: string): Promise<SignRequestRecord | null> {
+  const { rows } = await pool.query(
+    `SELECT *
+     FROM public.sign_requests
+     WHERE id = $1
+     LIMIT 1;`,
+    [id],
+  );
+  return rows[0] || null;
+}
+
+export async function listSignRequestsForUser(
+  userId: string,
+  role: UserRole,
+): Promise<SignRequestSummary[]> {
+  const whereClause =
+    role === 'pengacara'
+      ? 'WHERE client_id = $1 OR lawyer_id = $1'
+      : 'WHERE client_id = $1';
+  const { rows } = await pool.query(
+    `SELECT id, client_id, lawyer_id, client_name, lawyer_name, file_name, status,
+            page_number, x_ratio, y_ratio, original_hash, final_hash,
+            client_key_id, client_payload, client_signature, client_signed_at,
+            lawyer_key_id, lawyer_payload, lawyer_signature, lawyer_signed_at,
+            reason, created_at, (final_pdf IS NOT NULL) AS has_final_pdf
+     FROM public.sign_requests
+     ${whereClause}
+     ORDER BY created_at DESC;`,
+    [userId],
+  );
+  return rows;
+}
+
+export async function approveSignRequestInTransaction(params: {
+  requestId: string;
+  lawyerId: string;
+  lawyerKeyId: string;
+  lawyerPayload: string;
+  lawyerSignature: string;
+  lawyerSignedAt: Date;
+  finalPdf: Buffer;
+  finalHash: string;
+  clientEmail: string;
+}): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows, rowCount } = await client.query(
+      `UPDATE public.sign_requests
+       SET status = 'DISETUJUI',
+           final_pdf = $1,
+           final_hash = $2,
+           lawyer_key_id = $3,
+           lawyer_payload = $4,
+           lawyer_signature = $5,
+           lawyer_signed_at = $6
+       WHERE id = $7 AND lawyer_id = $8 AND status = 'MENUNGGU'
+       RETURNING id, client_id, client_name, file_name, client_key_id, client_payload, client_signature;`,
+      [
+        params.finalPdf,
+        params.finalHash,
+        params.lawyerKeyId,
+        params.lawyerPayload,
+        params.lawyerSignature,
+        params.lawyerSignedAt,
+        params.requestId,
+        params.lawyerId,
+      ],
+    );
+    if ((rowCount ?? 0) === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+
+    const updated = rows[0];
+    await client.query(
+      `INSERT INTO public.documents (
+        id, doc_hash, signature, user_id, signer_name, signer_email, file_name, key_id,
+        hash_alg, sig_version, signed_payload, request_id, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'sha3-256', 2, $9, $1, 'valid');`,
+      [
+        updated.id,
+        params.finalHash,
+        updated.client_signature,
+        updated.client_id,
+        updated.client_name,
+        params.clientEmail,
+        updated.file_name,
+        updated.client_key_id,
+        updated.client_payload,
+      ],
+    );
+
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function rejectSignRequest(params: {
+  requestId: string;
+  lawyerId: string;
+  reason: string;
+}): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `UPDATE public.sign_requests
+     SET status = 'DITOLAK', reason = $1
+     WHERE id = $2 AND lawyer_id = $3 AND status = 'MENUNGGU'
+     RETURNING id;`,
+    [params.reason, params.requestId, params.lawyerId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export async function cancelSignRequest(params: {
+  requestId: string;
+  clientId: string;
+}): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `UPDATE public.sign_requests
+     SET status = 'DIBATALKAN'
+     WHERE id = $1 AND client_id = $2 AND status = 'MENUNGGU'
+     RETURNING id;`,
+    [params.requestId, params.clientId],
+  );
+  return (rowCount ?? 0) > 0;
 }
 
 export default pool;

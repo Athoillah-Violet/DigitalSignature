@@ -21,9 +21,9 @@ Login tetap Google. Satu akun punya satu peran, disimpan di tabel `profiles` (bu
 
 | Peran | Cara dapat | Boleh |
 |---|---|---|
-| `klien` | Otomatis untuk akun baru | TTD umum, mengajukan kontrak, tanda tangan atau menolak kontraknya |
-| `pengacara` | Ditunjuk admin | TTD umum, meninjau, menolak, tanda tangan, mencabut kontrak yang ia tangani |
-| `admin` | Akun pertama diisi manual di database | Mengatur peran akun. Tidak bisa melihat isi kontrak |
+| `klien` | Otomatis untuk akun baru | Mengajukan TTD PDF lewat pengacara, membatalkan pengajuan `MENUNGGU`, mencabut dokumen miliknya di `/riwayat`, mengajukan kontrak, tanda tangan atau menolak kontraknya |
+| `pengacara` | Ditunjuk admin | Mengisi `/profil-pengacara`, TTD umum langsung (`/api/sign`), meninjau/menyetujui/menolak pengajuan TTD klien (`/pengajuan`), meninjau/menolak/tanda tangan/mencabut kontrak yang ia tangani |
+| `admin` | Akun pertama diisi manual di database | Mengatur peran akun di `/admin`. Tidak bisa melihat isi kontrak atau pengajuan dokumen, dan tidak dapat melakukan TTD |
 
 Pengacara tidak boleh menangani pengajuannya sendiri.
 
@@ -40,17 +40,25 @@ Pengacara tidak boleh menangani pengajuannya sendiri.
 
 **Keterbatasan:** kunci privat terenkripsi disimpan di server dan PIN diproses di server, jadi belum anti-penyangkalan penuh.
 
-## 4. TTD PDF Umum
+## 4. TTD PDF Umum & Pengajuan Lewat Pengacara
 
-1. Unggah PDF. Ditolak bila sudah pernah ditandatangani VERITAS (lihat di bawah).
+**Alur untuk `pengacara` (TTD langsung):**
+1. Unggah PDF di `/tanda-tangan`. Ditolak bila sudah pernah ditandatangani VERITAS (lihat di bawah).
 2. Pratinjau, pilih halaman, geser kotak stempel.
-3. Masukkan PIN.
+3. Masukkan PIN 6 angka.
 4. Server menempel stempel (QR, nama, tanggal, ID), menyisipkan penanda `VERITAS:<ID>` di metadata (keywords), menghitung hash, lalu menandatangani.
-5. Unduh hasil. File TTD umum **tidak disimpan** di server.
+5. Unduh hasil. File TTD langsung **tidak disimpan** di server.
 
-**Posisi stempel:** dikirim sebagai nomor halaman + rasio x/y dari kiri atas. Server mengubahnya ke koordinat PDF (titik nol kiri bawah), memperhitungkan rotasi halaman, dan menjaga stempel tetap di dalam halaman. Ukuran stempel tetap agar QR bisa discan.
+**Alur untuk `klien` (wajib memilih pengacara):**
+1. Unggah PDF di `/tanda-tangan` dan atur posisi stempel.
+2. Pilih pengacara dari **kartu profil pengacara** (`lawyer_profiles`).
+3. Masukkan PIN 6 angka → file asli disimpan dengan status `MENUNGGU` (`AJUKAN_TTD:<lawyerId>`). Selama masih `MENUNGGU`, klien boleh membatalkan → `DIBATALKAN`.
+4. Pengacara membuka `/pengajuan/[id]`, meninjau PDF asli, lalu memilih **Setuju** (PIN, menempel stempel dua nama + menerbitkan PDF final → `DISETUJUI`, dan dicatat ke `documents` dengan pemilik `klien` dan `request_id` terisi) atau **Tolak** (alasan minimal 5 karakter → `DITOLAK`).
+5. Klien mengunduh PDF final dari `/pengajuan/[id]` dan dapat mencabutnya lewat `/riwayat`.
 
-**Anti-dobel:** tolak bila (a) hash file cocok dengan dokumen tersimpan (SHA-256 lama atau SHA3-256), atau (b) ada penanda `VERITAS:` di metadata. Penanda bisa hilang bila file di-print ulang ke PDF, jadi ini bukan jaminan mutlak.
+**Posisi stempel:** dikirim sebagai nomor halaman + rasio x/y dari kiri atas. Server mengubahnya ke koordinat PDF (titik nol kiri bawah), memperhitungkan rotasi halaman, menjaga stempel tetap di dalam halaman, dan menyaring karakter non-WinAnsi via `font.getCharacterSet()`. Ukuran stempel tetap agar QR bisa discan.
+
+**Anti-dobel:** tolak bila (a) hash file cocok dengan dokumen tersimpan (SHA-256 lama atau SHA3-256), (b) ada penanda `VERITAS:` di metadata, atau (c) untuk pengajuan klien, hash PDF asli yang sama masih berstatus `MENUNGGU`. Penanda bisa hilang bila file di-print ulang ke PDF, jadi ini bukan jaminan mutlak.
 
 ## 5. Kontrak Jasa Hukum
 
@@ -84,20 +92,24 @@ Perubahan hanya **menambah** (aman untuk versi yang sedang online).
 |---|---|
 | `profiles` (baru) | `user_id`, `full_name`, `email`, `role` (default `klien`), `created_at` |
 | `user_keys` (baru) | `key_id`, `user_id`, `public_key_pem`, `encrypted_private_key`, `salt`, `iv`, `auth_tag`, `active`, `failed_attempts`, `locked_until`, `created_at` |
-| `documents` (tambah) | `hash_alg` (default `sha256`), `sig_version` (default `1`), `signed_payload`, `contract_id`, `revoke_reason` |
+| `documents` (tambah) | `hash_alg` (default `sha256`), `sig_version` (default `1`), `signed_payload`, `contract_id`, `request_id`, `revoke_reason` |
 | `contracts` (baru) | `id`, `client_id`, `lawyer_id`, `client_name`, `service_type`, `description`, `fee`, `valid_until`, `status`, `draft_pdf`, `draft_hash`, `final_pdf`, `final_hash`, `reason`, `created_at` |
 | `contract_signatures` (baru) | `id`, `contract_id`, `user_id`, `role`, `signer_name`, `key_id`, `signed_payload`, `signature`, `signed_at` |
 | `audit_logs` (baru) | `id`, `contract_id`, `actor_id`, `action`, `note`, `created_at` |
+| `lawyer_profiles` (baru) | `user_id`, `photo`, `specialties`, `experience_years`, `bio`, `office`, `city`, `rate`, `updated_at` |
+| `sign_requests` (baru) | `id`, `client_id`, `lawyer_id`, `client_name`, `lawyer_name`, `file_name`, `status`, `page_number`, `x_ratio`, `y_ratio`, `original_pdf`, `original_hash`, `final_pdf`, `final_hash`, `client_key_id`, `client_payload`, `client_signature`, `client_signed_at`, `lawyer_key_id`, `lawyer_payload`, `lawyer_signature`, `lawyer_signed_at`, `reason`, `created_at` |
 
-PDF final kontrak juga dicatat di `documents` (pemilik: pengacara, `contract_id` terisi) supaya verifikasi dan anti-dobel memakai jalur yang sama. RLS aktif di semua tabel tanpa policy publik.
+PDF final kontrak dicatat di `documents` (pemilik: pengacara, `contract_id` terisi), dan PDF final pengajuan TTD klien dicatat di `documents` (pemilik: klien, `request_id` terisi) supaya verifikasi dan anti-dobel memakai jalur yang sama. RLS aktif di semua tabel tanpa policy publik.
 
 ## 8. Halaman
 
 | Rute | Akses |
 |---|---|
 | `/`, `/verifikasi`, `/verifikasi/[id]`, `/masuk` | Publik |
-| `/tanda-tangan`, `/riwayat` | Login |
-| `/pin` (buat/ganti PIN) | Login |
+| `/tanda-tangan` | Klien (ajukan ke pengacara) & Pengacara (TTD langsung) |
+| `/riwayat`, `/pin` | Login |
+| `/pengajuan`, `/pengajuan/[id]` | Klien pengaju & pengacara aktif terkait |
+| `/profil-pengacara` | Pengacara |
 | `/kontrak` (daftar sesuai peran), `/kontrak/[id]` | Klien dan pengacara terkait |
 | `/kontrak/baru` | Klien |
 | `/admin` (daftar akun + pilihan peran) | Admin |

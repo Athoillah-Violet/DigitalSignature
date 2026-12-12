@@ -31,10 +31,10 @@
 
 ## 📍 STATUS SAAT INI
 
-- **Fase aktif:** Fase 17 — Verifikasi, Teks, dan Rilis (kode selesai; menunggu tindakan pengguna: isi `KEY_PEPPER` di Vercel, merge ke `main` & deploy, lalu uji di HP)
-- **Terakhir diperbarui:** 2026-12-11
+- **Fase aktif:** Fase 18–20 — Profil Pengacara & TTD Klien Lewat Pengacara (kode Fase 18–19, dokumentasi, & `UJI_PEMEGANG_SUPABASE.md` selesai; menunggu uji database oleh pemilik Supabase)
+- **Terakhir diperbarui:** 2026-12-12
 - **Database dipilih:** Supabase (PostgreSQL + Supabase Auth)
-- **Catatan singkat:** Seluruh kode Fase 17 selesai (`api/verify` & `api/document/[id]` verifikasi 2 penanda tangan kontrak tanpa data rahasia, `ResultCard.tsx`, teks beranda jasa hukum + "contoh untuk tugas kuliah", dan `DOKUMENTASI_PROYEK.md`). `npm run lint` dan `npm run build` (23/23) bersih. Menunggu pengguna menambah `KEY_PEPPER` di Vercel lalu merge/push ke `main`.
+- **Catatan singkat:** Seluruh halaman Fase 19 (`/profil-pengacara`, `/tanda-tangan` kartu pengacara, `/pengajuan`, `/pengajuan/[id]`, `Navbar.tsx`, `src/proxy.ts`, `ResultCard.tsx`), pembaruan `README.md` & `DOKUMENTASI_PROYEK.md`, serta `UJI_PEMEGANG_SUPABASE.md` telah selesai di branch `revisi-hukum`. Setelah `.next` & `node_modules` dibersihkan dan `package.json`/`package-lock.json` dikembalikan ke `f1772f1` lalu `npm ci`, `npm run build` (27/27 halaman), `npm run lint`, `npx tsc --noEmit`, dan uji unit offline lolos bersih. Seluruh butir yang membutuhkan database ditandai `(menunggu uji pemilik Supabase)`.
 
 ---
 
@@ -293,6 +293,26 @@
 - **Uji Fase:**
   - [ ] Di produksi, dari HP: alur kontrak, ASLI, DIUBAH, DICABUT, dan dokumen lama
 
+## FASE 18 — Profil Pengacara & TTD Klien Lewat Pengacara: Database, Kripto, API
+- [ ] Skema bagian 3 (`lawyer_profiles`, `sign_requests`, `documents.request_id`, RLS aktif), fungsi database dengan query berparameter *(menunggu uji pemilik Supabase)*
+- [ ] Pengguna menjalankan SQL baru di SQL Editor Supabase *(menunggu uji pemilik Supabase)*
+- [ ] API bagian 5 (`/api/lawyers`, `/api/lawyer-profile`, `/api/requests`, `/api/requests/[id]`, `/api/requests/[id]/pdf`, `/api/requests/[id]/decision`) dan pemblokiran `/api/sign` untuk klien/admin (403) *(menunggu uji pemilik Supabase)*
+- [ ] Stempel dua nama (dengan sanitasi karakter via `font.getCharacterSet()`) dan verifikasi bagian 4 (termasuk isi payload dan hitung ulang hash `original_pdf`) *(uji unit offline lolos; verifikasi DB menunggu uji pemilik Supabase)*
+
+## FASE 19 — Profil Pengacara & TTD Klien Lewat Pengacara: Halaman
+- [ ] Semua halaman bagian 7 (`/profil-pengacara`, `/tanda-tangan` kartu pengacara, `/pengajuan`, `/pengajuan/[id]`, Navbar, `src/proxy.ts`, `ResultCard.tsx`), tampil baik di HP (375px) *(kode selesai & lolos tsc/eslint; uji tampilan & alur live menunggu uji pemilik Supabase)*
+
+## FASE 20 — Profil Pengacara & TTD Klien Lewat Pengacara: Uji dan Dokumentasi
+- [ ] Klien → pilih pengacara → pengacara setuju → unduh → verifikasi **ASLI** *(menunggu uji pemilik Supabase)*
+- [ ] PDF final diedit → **DIUBAH**; dicabut dari Riwayat klien → **DICABUT** *(menunggu uji pemilik Supabase)*
+- [ ] Hash di `documents` diganti manual (data uji) → **tidak** boleh ASLI *(menunggu uji pemilik Supabase)*
+- [ ] Tolak dan batalkan berjalan; keputusan kedua pada pengajuan yang sama ditolak *(menunggu uji pemilik Supabase)*
+- [ ] Klien dan admin memanggil `/api/sign` → 403 *(menunggu uji pemilik Supabase)*
+- [ ] Akun lain tidak bisa membuka pengajuan atau mengunduh PDF-nya *(menunggu uji pemilik Supabase)*
+- [ ] PIN salah ditolak; dokumen lama `RHQGBIXD99` tetap ASLI *(menunggu uji pemilik Supabase)*
+- [x] `npm run lint` dan `npm run build` bersih *(lolos setelah pembersihan `.next`/`node_modules` dan `npm ci`: 27/27 halaman, `eslint` 0 error, `tsc --noEmit` 0 error)*
+- [x] Perbarui `README.md` (peran, alur, database, halaman) dan `DOKUMENTASI_PROYEK.md`
+
 ---
 
 ## 🔑 KEPUTUSAN
@@ -311,6 +331,8 @@
 - 2026-12-11 — PDF kontrak disimpan di database; file TTD umum tetap tidak disimpan.
 
 ## 🧱 CATATAN & MASALAH
+> - **Tindakan pemilik Supabase dibutuhkan (Fase 18–20):**
+>   Ikuti panduan langkah demi langkah pada [UJI_PEMEGANG_SUPABASE.md](UJI_PEMEGANG_SUPABASE.md) untuk membuat cadangan CSV, menjalankan SQL baru di Supabase, menguji seluruh alur pada `npm run dev`, dan menghapus data uji dengan `WHERE`.
 > - **Bahan uji dokumen lama (Fase 12):** ID `RHQGBIXD99` (`status: valid`, `created_at: 2026-12-09T12:30:26.932Z`) untuk verifikasi backward compatibility (`sig_version = 1`).
 > - **Tindakan pengguna dibutuhkan (Fase 17 Rilis):**
 >   1. Tambahkan `KEY_PEPPER` (nilai yang sama persis dengan `.env.local`) di **Vercel → Settings → Environment Variables** (Environment: Production).
@@ -343,6 +365,7 @@
 | 2026-12-11 | Fase 15 | Peran & Admin: tabel `profiles` (RLS aktif), `upsertProfile` di callback & `auth.ts`, `/api/me`, `/api/admin/users` (401/403 non-admin), `/admin`, dan `Navbar.tsx` sesuai peran | `npm run lint` & `npm run build` (19/19) lolos; menunggu pengguna set akun pertama jadi `admin` di SQL Editor |
 | 2026-12-11 | Fase 16 | Kontrak Jasa Hukum: tabel `contracts`, `contract_signatures`, `audit_logs` (RLS aktif), `contract-pdf.ts`, `contract-auth.ts`, API `/api/contracts/*` & `/api/lawyers`, serta UI `/kontrak`, `/kontrak/baru`, `/kontrak/[id]` | `npm run lint` bersih, `npm run build` (23/23), dan uji PDF kontrak lolos |
 | 2026-12-11 | Fase 17 | Verifikasi, Teks, dan Rilis: verifikasi 2 penanda tangan kontrak (`api/verify`, `api/document/[id]`, `ResultCard.tsx`), teks beranda jasa hukum, dan `DOKUMENTASI_PROYEK.md` | `npm run lint` & `npm run build` (23/23) bersih; menunggu user tambah `KEY_PEPPER` di Vercel, merge ke `main`, & uji produksi |
+| 2026-12-12 | Fase 18–20 (Offline) | Implementasi API Fase 18, halaman Fase 19 (`/profil-pengacara`, `/tanda-tangan`, `/pengajuan`, `/pengajuan/[id]`, `Navbar.tsx`, `proxy.ts`, `ResultCard.tsx`), pembaruan `README.md` & `DOKUMENTASI_PROYEK.md`, serta panduan `UJI_PEMEGANG_SUPABASE.md` | Uji unit offline, `npm run lint`, dan `npx tsc --noEmit` lolos; `npm run build` gagal karena error Turbopack pada `aos.css`; uji live menunggu pemilik Supabase |
 
 ---
 

@@ -9,6 +9,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import UploadBox from '@/components/UploadBox';
 import PdfStampPreview, { type StampPosition } from '@/components/PdfStampPreview';
+import LawyerCards, { type LawyerCardItem } from '@/components/LawyerCards';
 import {
   ShieldCheck,
   Download,
@@ -21,13 +22,23 @@ import {
   FileCheck,
   ArrowLeft,
   KeyRound,
+  Send,
+  ShieldAlert,
 } from 'lucide-react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+
+type UserRole = 'klien' | 'pengacara' | 'admin';
 
 export default function TandaTanganPage() {
   const router = useRouter();
   const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [userRole, setUserRole] = useState<UserRole>('klien');
   const [loadingUser, setLoadingUser] = useState(true);
+
+  // Lawyer cards state (untuk klien)
+  const [lawyers, setLawyers] = useState<LawyerCardItem[]>([]);
+  const [loadingLawyers, setLoadingLawyers] = useState(false);
+  const [selectedLawyerId, setSelectedLawyerId] = useState('');
 
   // Form states
   const [file, setFile] = useState<File | null>(null);
@@ -60,10 +71,31 @@ export default function TandaTanganPage() {
         router.push('/masuk?next=/tanda-tangan');
       } else {
         setUser(data.user);
-        const pinRes = await fetch('/api/pin', { cache: 'no-store' }).catch(() => null);
+        const [pinRes, meRes] = await Promise.all([
+          fetch('/api/pin', { cache: 'no-store' }).catch(() => null),
+          fetch('/api/me', { cache: 'no-store' }).catch(() => null),
+        ]);
         if (pinRes && pinRes.ok) {
           const pinData = await pinRes.json();
           setHasPin(Boolean(pinData.hasPin));
+        }
+        let detectedRole: UserRole = 'klien';
+        if (meRes && meRes.ok) {
+          const meData = await meRes.json();
+          if (meData.user?.role) detectedRole = meData.user.role;
+        }
+        setUserRole(detectedRole);
+
+        if (detectedRole === 'klien') {
+          setLoadingLawyers(true);
+          const lRes = await fetch('/api/lawyers', { cache: 'no-store' }).catch(() => null);
+          if (lRes && lRes.ok) {
+            const lData = await lRes.json();
+            const list: LawyerCardItem[] = lData.lawyers || [];
+            setLawyers(list);
+            if (list.length > 0) setSelectedLawyerId(list[0].user_id);
+          }
+          setLoadingLawyers(false);
         }
       }
       setLoadingUser(false);
@@ -88,6 +120,43 @@ export default function TandaTanganPage() {
     }
     if (!/^\d{6}$/.test(pin)) {
       setErrorMessage('Masukkan PIN tanda tangan 6 angka Anda terlebih dahulu.');
+      return;
+    }
+
+    if (userRole === 'klien') {
+      if (!selectedLawyerId) {
+        setErrorMessage('Silakan pilih pengacara pemeriksa dokumen terlebih dahulu.');
+        return;
+      }
+
+      try {
+        setIsSubmitting(true);
+        setErrorMessage(null);
+
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('lawyerId', selectedLawyerId);
+        formData.append('pageNumber', String(stampPos.pageNumber));
+        formData.append('xRatio', stampPos.xRatio.toFixed(6));
+        formData.append('yRatio', stampPos.yRatio.toFixed(6));
+        formData.append('pin', pin);
+
+        const res = await fetch('/api/requests', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `Gagal mengirim pengajuan (Status: ${res.status})`);
+        }
+        router.push(`/pengajuan/${data.id}`);
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : 'Terjadi galat saat mengirim pengajuan ke pengacara.';
+        setErrorMessage(msg);
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
@@ -200,16 +269,28 @@ export default function TandaTanganPage() {
 
         {/* Header Halaman */}
         <div className="mb-10 text-center sm:text-left border-b border-[#D6D5CF] pb-6">
-          <span className="label-mono text-[#555555]">MODUL // PEMBUATAN TANDA TANGAN</span>
+          <span className="label-mono text-[#555555]">
+            {userRole === 'klien' ? 'MODUL // AJUKAN TANDA TANGAN KE PENGACARA' : 'MODUL // PEMBUATAN TANDA TANGAN'}
+          </span>
           <h1 className="text-3xl sm:text-5xl font-serif-light text-[#111111] mt-2">
-            Tanda Tangani Dokumen PDF
+            {userRole === 'klien' ? 'Ajukan Dokumen PDF' : 'Tanda Tangani Dokumen PDF'}
           </h1>
           <p className="font-mono text-xs text-[#666666] mt-3 max-w-2xl leading-relaxed">
-            Sistem menyematkan stempel QR code verifikasi, menghitung sidik jari SHA3-256, dan menyegel dokumen menggunakan kunci RSA-2048 pribadi Anda.
+            {userRole === 'klien'
+              ? 'Unggah dokumen PDF, atur posisi stempel, lalu pilih pengacara untuk meninjau dan menandatangani bersama.'
+              : 'Sistem menyematkan stempel QR code verifikasi, menghitung sidik jari SHA3-256, dan menyegel dokumen menggunakan kunci RSA-2048 pribadi Anda.'}
           </p>
         </div>
 
-        {!signedDoc ? (
+        {userRole === 'admin' ? (
+          <div className="border border-[#A63D3D] bg-[#A63D3D]/10 p-8 text-center">
+            <ShieldAlert className="w-10 h-10 text-[#A63D3D] mx-auto mb-3" />
+            <h2 className="font-serif-light text-2xl text-[#111111]">Akses Dibatasi untuk Admin</h2>
+            <p className="font-mono text-xs text-[#555555] mt-2">
+              Akun berperan <strong>admin</strong> hanya mengelola peran pengguna dan tidak dapat menandatangani atau mengajukan dokumen.
+            </p>
+          </div>
+        ) : !signedDoc ? (
           /* FORM UNGGAH & PROSES */
           <div className="flex flex-col gap-8">
             {/* Informasi Penandatangan (Otomatis dari Akun Google) */}
@@ -265,6 +346,26 @@ export default function TandaTanganPage() {
               />
             )}
 
+            {/* Kartu Pemilihan Pengacara (wajib untuk klien setelah file diunggah) */}
+            {file && userRole === 'klien' && (
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block label-mono text-[11px] text-[#555555]">
+                    Pilih Pengacara Pemeriksa &amp; Penanda Tangan
+                  </label>
+                  <span className="font-mono text-[10px] text-[#777777]">
+                    Gunakan klik atau tombol Tab + Spasi/Enter
+                  </span>
+                </div>
+                <LawyerCards
+                  lawyers={lawyers}
+                  selectedId={selectedLawyerId}
+                  onSelect={setSelectedLawyerId}
+                  loading={loadingLawyers}
+                />
+              </div>
+            )}
+
             {/* Input PIN 6 Angka / Peringatan Belum Ada PIN */}
             {!hasPin ? (
               <div className="border border-[#A63D3D] bg-[#A63D3D]/10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -301,18 +402,36 @@ export default function TandaTanganPage() {
               </div>
             )}
 
-            {/* Tombol Eksekusi Tanda Tangan */}
+            {errorMessage && (
+              <div className="p-3.5 border border-[#A63D3D] bg-[#A63D3D]/10 text-[#A63D3D] font-mono text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {/* Tombol Eksekusi Tanda Tangan / Pengajuan */}
             <div className="pt-2">
               <button
                 type="button"
                 onClick={handleSignDocument}
-                disabled={!file || !hasPin || pin.length !== 6 || isSubmitting}
+                disabled={
+                  !file ||
+                  !hasPin ||
+                  pin.length !== 6 ||
+                  isSubmitting ||
+                  (userRole === 'klien' && !selectedLawyerId)
+                }
                 className="btn-black w-full py-4 text-xs tracking-[0.2em] flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    MEMPROSES & MENYEGEL DOKUMEN...
+                    {userRole === 'klien' ? 'MENGIRIM PENGAJUAN...' : 'MEMPROSES & MENYEGEL DOKUMEN...'}
+                  </>
+                ) : userRole === 'klien' ? (
+                  <>
+                    <Send className="w-4 h-4" />
+                    AJUKAN KE PENGACARA →
                   </>
                 ) : (
                   <>

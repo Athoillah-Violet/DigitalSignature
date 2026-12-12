@@ -245,3 +245,17 @@ ALTER TABLE public.documents ENABLE ROW LEVEL SECURITY;
 4. **Modul Kontrak Jasa Hukum (`/kontrak`, `/kontrak/baru`, `/kontrak/[id]`):**
    - Alur status terjaga di server + `audit_logs`: `DIAJUKAN → MENUNGGU_KLIEN → MENUNGGU_PENGACARA → FINAL` (serta `DITOLAK` dan `DICABUT`).
    - Klien menandatangani hash PDF draf; pengacara menandatangani hash draf dan hash PDF final; PDF final ber-QR juga dicatat ke `public.documents` agar verifikasi publik menampilkan kedua penanda tangan (`klien` & `pengacara`) tanpa membocorkan email, uraian perkara, maupun biaya.
+
+---
+
+## 9. Pembaruan Fitur Profil Pengacara & TTD Klien Lewat Pengacara (Fase 18–20)
+
+1. **Profil Publik Pengacara (`public.lawyer_profiles`, `/profil-pengacara`, `GET/PUT /api/lawyer-profile`, `GET /api/lawyers`):**
+   - Pengacara mengisi spesialisasi, pengalaman tahun, kantor, kota, tarif, bio, dan foto profil (diperkecil ke sekitar 320×320 JPEG di browser; server memvalidasi tipe gambar lewat *magic bytes* JPG/PNG/WEBP dan batas 250 KB).
+   - Kartu profil pengacara ditampilkan di `/tanda-tangan` bagi akun berperan `klien` (mendukung pemilihan keyboard dan keterangan *"Profil belum dilengkapi"* bila kosong).
+2. **Alur Pengajuan Tanda Tangan Dokumen Klien (`public.sign_requests`, `/pengajuan`, `/pengajuan/[id]`, `/api/requests/*`):**
+   - Akun `klien` wajib memilih pengacara saat mengajukan TTD di `/tanda-tangan` (`POST /api/requests`), sedangkan `/api/sign` dibatasi khusus untuk `pengacara` (`403` untuk `klien` dan `admin`).
+   - Saat pengajuan, server menguji tempel stempel lebih dulu (tanpa menyimpan hasil stempel) agar PDF terkunci/rusak langsung ditolak, menolak file yang sama bila masih berstatus `MENUNGGU`, lalu menyimpan PDF asli + signature klien atas hash asli (`AJUKAN_TTD:<lawyerId>`).
+   - Pengacara aktif meninjau berkas di `/pengajuan/[id]` lalu memilih **Setuju** (`approve` dengan PIN: memverifikasi ulang integritas `original_pdf` & payload klien, menempel stempel dua nama dengan sanitasi `font.getCharacterSet()`, menandatangani `<hash asli>:<hash final>`, dan memperbarui `sign_requests` + menyisipkan `documents.request_id` dalam satu transaksi atomik) atau **Tolak** (`reject`, alasan minimal 5 karakter). Klien dapat membatalkan selama berstatus `MENUNGGU` (`cancel`).
+3. **Verifikasi Publik Dua Penanda Tangan (`/api/verify`, `/api/document/[id]`, `ResultCard.tsx`):**
+   - Untuk dokumen dengan `request_id`, verifikasi menghitung ulang hash `original_pdf`, memeriksa kepemilikan kunci publik (`key.user_id`), memverifikasi signature dan seluruh isi payload klien & pengacara terhadap data aktif (mencegah manipulasi `doc_hash` di database), serta menampilkan dua penanda tangan tanpa email. Dokumen lama (`sig_version = 1`) tetap diverifikasi menggunakan SHA-256 dan kunci publik server.

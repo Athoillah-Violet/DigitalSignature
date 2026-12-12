@@ -14,7 +14,14 @@ export async function GET() {
 
     const lawyers = await listLawyers();
     return NextResponse.json({
-      lawyers: lawyers.filter((l) => l.user_id !== user.id),
+      lawyers: lawyers
+        .filter((l) => l.user_id !== user.id)
+        .map((l) => ({
+          ...l,
+          profile_completed: Boolean(
+            l.specialties.trim() || l.bio.trim() || l.office.trim() || l.city.trim() || l.rate.trim() || l.experience_years !== null,
+          ),
+        })),
     });
   } catch (err) {
     console.error('Error GET /api/lawyers:', err);

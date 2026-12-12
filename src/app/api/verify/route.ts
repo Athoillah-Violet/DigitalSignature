@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDocumentById, getUserKeyById, listContractSignatures } from '@/lib/db';
+import {
+  getDocumentById,
+  getSignRequestById,
+  getUserKeyById,
+  listContractSignatures,
+} from '@/lib/db';
 import {
   sha256Hex,
   sha3_256Hex,
@@ -8,6 +13,7 @@ import {
   verifyPayloadSha3,
   getPublicKey,
 } from '@/lib/crypto';
+import { parseSignedPayload, verifyApprovedSignRequest } from '@/lib/request-verify';
 import { validatePdfBuffer } from '@/lib/validate';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
@@ -89,13 +95,32 @@ export async function POST(request: NextRequest) {
     const contractSigs = doc.contract_id
       ? await listContractSignatures(doc.contract_id)
       : [];
+    const signReq = doc.request_id ? await getSignRequestById(doc.request_id) : null;
+
     const publicSigners: PublicSignerInfo[] | undefined = doc.contract_id
       ? contractSigs.map((s) => ({
           role: s.role,
           signer_name: s.signer_name,
           signed_at: s.signed_at,
         }))
-      : undefined;
+      : signReq
+        ? [
+            {
+              role: 'klien',
+              signer_name: signReq.client_name,
+              signed_at: signReq.client_signed_at,
+            },
+            ...(signReq.lawyer_signed_at
+              ? [
+                  {
+                    role: 'pengacara',
+                    signer_name: signReq.lawyer_name,
+                    signed_at: signReq.lawyer_signed_at,
+                  },
+                ]
+              : []),
+          ]
+        : undefined;
 
     // Jika tidak ada file yang dilampirkan, hanya cek status registrasi ID
     if (!fileField || !(fileField instanceof Blob)) {
@@ -150,14 +175,34 @@ export async function POST(request: NextRequest) {
     // 4. Verifikasi kecocokan hash dengan yang ada di DB
     const hashMatch = safeEqual(computedHash, doc.doc_hash);
 
-    // 5. Verifikasi tanda tangan digital sesuai sig_version
+    // 5. Verifikasi tanda tangan digital sesuai jenis dokumen & sig_version
     let signatureValid = false;
     try {
-      if (doc.contract_id && contractSigs.length >= 2) {
+      if (doc.request_id) {
+        if (signReq) {
+          signatureValid = await verifyApprovedSignRequest({
+            request: signReq,
+            expectedFinalHash: doc.doc_hash,
+          });
+        }
+      } else if (doc.contract_id && contractSigs.length >= 2) {
         let allValid = true;
         for (const sig of contractSigs) {
           const uk = await getUserKeyById(sig.key_id);
-          if (!uk || !verifyPayloadSha3(sig.signed_payload, sig.signature, uk.public_key_pem)) {
+          const parsedSig = parseSignedPayload(sig.signed_payload);
+          const payloadOk =
+            parsedSig !== null &&
+            parsedSig.docId === doc.contract_id &&
+            parsedSig.userId === sig.user_id &&
+            parsedSig.signerName === sig.signer_name &&
+            parsedSig.role === sig.role &&
+            (sig.role !== 'pengacara' || parsedSig.docHash.endsWith(`:${doc.doc_hash}`));
+          if (
+            !uk ||
+            uk.user_id !== sig.user_id ||
+            !payloadOk ||
+            !verifyPayloadSha3(sig.signed_payload, sig.signature, uk.public_key_pem)
+          ) {
             allValid = false;
             break;
           }
@@ -165,7 +210,14 @@ export async function POST(request: NextRequest) {
         signatureValid = allValid;
       } else if (doc.sig_version === 2 && doc.signed_payload) {
         const userKey = await getUserKeyById(doc.key_id);
-        if (userKey) {
+        const parsed = parseSignedPayload(doc.signed_payload);
+        const payloadOk =
+          parsed !== null &&
+          parsed.docId === doc.id &&
+          safeEqual(parsed.docHash, doc.doc_hash) &&
+          parsed.userId === doc.user_id &&
+          parsed.signerName === doc.signer_name;
+        if (userKey && userKey.user_id === doc.user_id && payloadOk) {
           signatureValid = verifyPayloadSha3(
             doc.signed_payload,
             doc.signature,

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, X, ArrowUpRight, User, LogOut, FileText, Plus, KeyRound, Shield } from 'lucide-react';
+import { Menu, X, ArrowUpRight, User, LogOut, FileText, Plus, KeyRound, Shield, Inbox, IdCard } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 
@@ -68,7 +68,9 @@ export default function Navbar() {
     { label: 'Beranda', href: '/' },
     { label: 'Tanda Tangan', href: '/tanda-tangan' },
     { label: 'Cek Dokumen', href: '/verifikasi' },
+    ...(user && role !== 'admin' ? [{ label: 'Pengajuan', href: '/pengajuan' }] : []),
     ...(user && role !== 'admin' ? [{ label: 'Kontrak', href: '/kontrak' }] : []),
+    ...(user && role === 'pengacara' ? [{ label: 'Profil Saya', href: '/profil-pengacara' }] : []),
     ...(user ? [{ label: 'Riwayat', href: '/riwayat' }] : []),
     ...(user && role === 'admin' ? [{ label: 'Admin', href: '/admin' }] : []),
   ];
@@ -103,15 +105,15 @@ export default function Navbar() {
           </Link>
         </div>
 
-        {/* Menu Navigasi Tengah (Desktop) */}
-        <nav className="hidden md:flex items-center gap-1 sm:gap-2 lg:gap-6">
+        {/* Menu Navigasi Tengah (Desktop lebar, agar tidak berdesakan di layar sedang) */}
+        <nav className="hidden lg:flex items-center gap-0.5 xl:gap-2">
           {navLinks.map((item) => {
             const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative px-3 py-1.5 text-xs font-mono uppercase tracking-[0.15em] transition-all rounded-sm ${
+                className={`relative whitespace-nowrap px-2.5 xl:px-3 py-1.5 text-[11px] xl:text-xs font-mono uppercase tracking-[0.12em] xl:tracking-[0.15em] transition-all rounded-sm ${
                   active
                     ? 'text-[#111111] font-bold bg-[#111111]/5'
                     : 'text-[#555555] hover:text-[#111111] hover:bg-[#111111]/5'
@@ -119,7 +121,7 @@ export default function Navbar() {
               >
                 {item.label}
                 {active && (
-                  <span className="absolute bottom-0 left-3 right-3 h-[2px] bg-[#111111]" />
+                  <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] bg-[#111111]" />
                 )}
               </Link>
             );
@@ -127,7 +129,7 @@ export default function Navbar() {
         </nav>
 
         {/* Sisi Kanan: Aksi Cepat & Profil Pengguna (Desktop) */}
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden lg:flex items-center gap-2.5 xl:gap-3 shrink-0">
           {user ? (
             <div className="relative">
               <button
@@ -178,6 +180,26 @@ export default function Navbar() {
                     <FileText className="w-3.5 h-3.5" />
                     Riwayat Dokumen
                   </Link>
+                  {role !== 'admin' && (
+                    <Link
+                      href="/pengajuan"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="px-4 py-2 hover:bg-[#E9E8E3] flex items-center gap-2.5 tracking-wider uppercase text-[#111111]"
+                    >
+                      <Inbox className="w-3.5 h-3.5" />
+                      Pengajuan TTD
+                    </Link>
+                  )}
+                  {role === 'pengacara' && (
+                    <Link
+                      href="/profil-pengacara"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="px-4 py-2 hover:bg-[#E9E8E3] flex items-center gap-2.5 tracking-wider uppercase text-[#111111]"
+                    >
+                      <IdCard className="w-3.5 h-3.5" />
+                      Profil Pengacara
+                    </Link>
+                  )}
                   <Link
                     href="/pin"
                     onClick={() => setUserMenuOpen(false)}
@@ -226,8 +248,8 @@ export default function Navbar() {
           </Link>
         </div>
 
-        {/* Hamburger Tombol Mobile */}
-        <div className="md:hidden flex items-center">
+        {/* Hamburger Tombol Mobile & Tablet Sedang */}
+        <div className="lg:hidden flex items-center">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -241,7 +263,7 @@ export default function Navbar() {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden w-full bg-[#E9E8E3] border-b border-[#D6D5CF] px-6 py-5 flex flex-col gap-3.5 shadow-md animate-in fade-in duration-150">
+        <div className="lg:hidden w-full bg-[#E9E8E3] border-b border-[#D6D5CF] px-6 py-5 flex flex-col gap-3.5 shadow-md animate-in fade-in duration-150">
           {user && (
             <div className="pb-3 border-b border-[#D6D5CF] flex items-center gap-3">
               {userAvatar ? (

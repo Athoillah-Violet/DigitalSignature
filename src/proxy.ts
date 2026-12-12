@@ -38,7 +38,9 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/riwayat') ||
     pathname.startsWith('/pin') ||
     pathname.startsWith('/admin') ||
-    pathname.startsWith('/kontrak');
+    pathname.startsWith('/kontrak') ||
+    pathname.startsWith('/pengajuan') ||
+    pathname.startsWith('/profil-pengacara');
 
   // Proteksi rute: arahkan ke /masuk jika belum login
   if (isProtected && !user) {

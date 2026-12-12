@@ -34,12 +34,18 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Verifikasi Autentikasi Pengguna (Wajib Login)
+    // 1. Verifikasi Autentikasi Pengguna (Wajib Login & Hanya Peran Pengacara)
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json(
         { error: 'Akses ditolak. Anda harus masuk dengan akun Google terlebih dahulu.' },
         { status: 401 }
+      );
+    }
+    if (user.role !== 'pengacara') {
+      return NextResponse.json(
+        { error: 'Akses ditolak. Tanda tangan langsung hanya untuk akun pengacara. Klien wajib mengajukan melalui pengacara.' },
+        { status: 403 }
       );
     }
 

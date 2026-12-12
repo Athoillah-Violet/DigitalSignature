@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDocumentById, listContractSignatures } from '@/lib/db';
+import { getDocumentById, getSignRequestById, listContractSignatures } from '@/lib/db';
 
 export async function GET(
   _request: NextRequest,
@@ -22,13 +22,34 @@ export async function GET(
       );
     }
 
-    const signers = doc.contract_id
-      ? (await listContractSignatures(doc.contract_id)).map((s) => ({
-          role: s.role,
-          signer_name: s.signer_name,
-          signed_at: s.signed_at,
-        }))
-      : undefined;
+    let signers: { role: string; signer_name: string; signed_at: Date }[] | undefined;
+    if (doc.contract_id) {
+      signers = (await listContractSignatures(doc.contract_id)).map((s) => ({
+        role: s.role,
+        signer_name: s.signer_name,
+        signed_at: s.signed_at,
+      }));
+    } else if (doc.request_id) {
+      const signReq = await getSignRequestById(doc.request_id);
+      if (signReq) {
+        signers = [
+          {
+            role: 'klien',
+            signer_name: signReq.client_name,
+            signed_at: signReq.client_signed_at,
+          },
+          ...(signReq.lawyer_signed_at
+            ? [
+                {
+                  role: 'pengacara',
+                  signer_name: signReq.lawyer_name,
+                  signed_at: signReq.lawyer_signed_at,
+                },
+              ]
+            : []),
+        ];
+      }
+    }
 
     // PRIVASI: Jangan pernah menampilkan signer_email, uraian perkara, atau biaya pada data publik.
     return NextResponse.json({

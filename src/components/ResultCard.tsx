@@ -148,7 +148,7 @@ export default function ResultCard({ status, message, document, details }: Resul
           {document.signers && document.signers.length > 0 && (
             <div className="pt-3 mt-2 border-t border-[#D6D5CF] space-y-2">
               <span className="text-[#555555] uppercase text-[10px] block font-bold">
-                Penanda Tangan Kontrak ({document.signers.length} Pihak)
+                Penanda Tangan Dokumen ({document.signers.length} Pihak)
               </span>
               {document.signers.map((s, idx) => (
                 <div
@@ -183,13 +183,13 @@ export default function ResultCard({ status, message, document, details }: Resul
           <div className="mt-3 p-3 bg-white border border-[#D6D5CF] rounded-sm space-y-2 overflow-x-auto">
             {details.computed_hash && (
               <div>
-                <p className="text-[10px] text-[#555555] uppercase">Hash SHA-256 Dokumen Uji:</p>
+                <p className="text-[10px] text-[#555555] uppercase">Hash Dokumen Uji:</p>
                 <code className="text-[11px] text-[#111111] break-all">{details.computed_hash}</code>
               </div>
             )}
             {details.stored_hash && (
               <div>
-                <p className="text-[10px] text-[#555555] uppercase">Hash SHA-256 Dokumen Terdaftar:</p>
+                <p className="text-[10px] text-[#555555] uppercase">Hash Dokumen Terdaftar:</p>
                 <code className="text-[11px] text-[#111111] break-all">{details.stored_hash}</code>
               </div>
             )}
