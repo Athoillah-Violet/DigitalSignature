@@ -79,6 +79,7 @@ export async function POST(request: Request) {
     }
 
     const rawLawyerId = formData.get('lawyerId');
+    const rawStampStyle = formData.get('stampStyle') || 'full';
     const rawPageNumber = formData.get('pageNumber');
     const rawXRatio = formData.get('xRatio');
     const rawYRatio = formData.get('yRatio');
@@ -86,6 +87,7 @@ export async function POST(request: Request) {
 
     const parsed = CreateSignRequestSchema.safeParse({
       lawyerId: typeof rawLawyerId === 'string' ? rawLawyerId : '',
+      stampStyle: rawStampStyle,
       fileName: file instanceof File ? file.name : undefined,
       pageNumber: rawPageNumber !== null && rawPageNumber !== '' ? rawPageNumber : undefined,
       xRatio: rawXRatio !== null && rawXRatio !== '' ? rawXRatio : undefined,
@@ -163,6 +165,7 @@ export async function POST(request: Request) {
         lawyerName: lawyer.full_name,
         signedAt: clientSignedAt,
         placement: 'last',
+        stampStyle: parsed.data.stampStyle,
         pageNumber: parsed.data.pageNumber,
         xRatio: parsed.data.xRatio,
         yRatio: parsed.data.yRatio,
@@ -201,6 +204,7 @@ export async function POST(request: Request) {
       clientName: user.name,
       lawyerName: lawyer.full_name,
       fileName: fileName.slice(0, 255),
+      stampStyle: parsed.data.stampStyle,
       pageNumber: parsed.data.pageNumber ?? null,
       xRatio: parsed.data.xRatio ?? null,
       yRatio: parsed.data.yRatio ?? null,

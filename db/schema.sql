@@ -141,6 +141,8 @@ create table if not exists public.sign_requests (
   file_name text not null,
   status text not null default 'MENUNGGU'
     check (status in ('MENUNGGU','DISETUJUI','DITOLAK','DIBATALKAN')),
+  stamp_style text not null default 'full'
+    check (stamp_style in ('full','qr_only')),
   page_number integer,
   x_ratio double precision,
   y_ratio double precision,

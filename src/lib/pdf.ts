@@ -7,6 +7,7 @@ const generateId = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10);
 
 export const STAMP_WIDTH = 220;
 export const STAMP_HEIGHT = 64;
+export const STAMP_QR_ONLY_SIZE = 64;
 
 export function generateDocumentId(): string {
   return generateId();
@@ -19,6 +20,7 @@ export interface StampPdfParams {
   lawyerName?: string;
   signedAt: Date;
   placement?: 'last' | 'all';
+  stampStyle?: 'full' | 'qr_only';
   pageNumber?: number;
   xRatio?: number;
   yRatio?: number;
@@ -104,14 +106,18 @@ function resolvePdfStampTransform(
   rawAngle: number,
   xRatio?: number,
   yRatio?: number,
+  stampStyle: 'full' | 'qr_only' = 'full',
 ) {
   const angle = ((rawAngle % 360) + 360) % 360;
   const isQuarterTurn = angle === 90 || angle === 270;
   const visW = isQuarterTurn ? pageHeight : pageWidth;
   const visH = isQuarterTurn ? pageWidth : pageHeight;
 
-  const boxW = Math.min(STAMP_WIDTH, visW);
-  const boxH = Math.min(STAMP_HEIGHT, visH);
+  const targetW = stampStyle === 'qr_only' ? STAMP_QR_ONLY_SIZE : STAMP_WIDTH;
+  const targetH = stampStyle === 'qr_only' ? STAMP_QR_ONLY_SIZE : STAMP_HEIGHT;
+
+  const boxW = Math.min(targetW, visW);
+  const boxH = Math.min(targetH, visH);
 
   // Default: pojok kanan bawah dengan padding
   const defaultVx = Math.max(0, visW - boxW - 24);
@@ -168,6 +174,7 @@ export async function stampPdfWithQr({
   lawyerName,
   signedAt,
   placement = 'last',
+  stampStyle = 'full',
   pageNumber,
   xRatio,
   yRatio,
@@ -218,6 +225,7 @@ export async function stampPdfWithQr({
       page.getRotation().angle,
       hasCustomCoords ? xRatio : undefined,
       hasCustomCoords ? yRatio : undefined,
+      stampStyle,
     );
 
     const bgOrigin = toPdfPoint(0, 0);
@@ -241,6 +249,10 @@ export async function stampPdfWithQr({
       height: qrSize,
       rotate: drawRotate,
     });
+
+    if (stampStyle === 'qr_only') {
+      continue;
+    }
 
     const textDx = 5 + qrSize + 8;
     const isDualSigner = Boolean(lawyerName);

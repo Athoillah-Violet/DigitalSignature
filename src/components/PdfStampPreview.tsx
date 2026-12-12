@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Move, Loader2, AlertCircle } from 'lucide-re
 
 const STAMP_WIDTH_PT = 220;
 const STAMP_HEIGHT_PT = 64;
+const STAMP_QR_ONLY_PT = 64;
 
 export interface StampPosition {
   pageNumber: number;
@@ -16,6 +17,7 @@ export interface StampPosition {
 interface PdfStampPreviewProps {
   file: File;
   signerName: string;
+  stampStyle?: 'full' | 'qr_only';
   position: StampPosition;
   onChange: (pos: StampPosition) => void;
 }
@@ -27,6 +29,7 @@ function clamp(val: number, min: number, max: number): number {
 export default function PdfStampPreview({
   file,
   signerName,
+  stampStyle = 'full',
   position,
   onChange,
 }: PdfStampPreviewProps) {
@@ -152,7 +155,8 @@ export default function PdfStampPreview({
     };
   }, [position.pageNumber, totalPages, loading]);
 
-  const stampWidthRatio = Math.min(1, STAMP_WIDTH_PT / pageSizePt.width);
+  const activeStampWidthPt = stampStyle === 'qr_only' ? STAMP_QR_ONLY_PT : STAMP_WIDTH_PT;
+  const stampWidthRatio = Math.min(1, activeStampWidthPt / pageSizePt.width);
   const stampHeightRatio = Math.min(1, STAMP_HEIGHT_PT / pageSizePt.height);
   const maxXRatio = Math.max(0, 1 - stampWidthRatio);
   const maxYRatio = Math.max(0, 1 - stampHeightRatio);
@@ -281,21 +285,29 @@ export default function PdfStampPreview({
                 width: `${stampWidthRatio * 100}%`,
                 height: `${stampHeightRatio * 100}%`,
               }}
-              className={`absolute touch-none border-2 border-[#111111] bg-[#FAF9F5]/90 shadow-sm flex items-center gap-1.5 px-1.5 cursor-grab active:cursor-grabbing ${
+              className={`absolute touch-none border-2 border-[#111111] bg-[#FAF9F5]/90 shadow-sm flex items-center ${
+                stampStyle === 'qr_only' ? 'justify-center p-1' : 'gap-1.5 px-1.5'
+              } cursor-grab active:cursor-grabbing ${
                 dragging ? 'ring-2 ring-[#111111]/40' : ''
               }`}
             >
-              <div className="h-[80%] aspect-square border border-[#111111] bg-[#111111]/10 flex items-center justify-center shrink-0">
+              <div
+                className={`${
+                  stampStyle === 'qr_only' ? 'w-[82%] h-[82%]' : 'h-[80%] aspect-square'
+                } border border-[#111111] bg-[#111111]/10 flex items-center justify-center shrink-0`}
+              >
                 <Move className="w-3.5 h-3.5 text-[#111111]" />
               </div>
-              <div className="min-w-0 leading-tight overflow-hidden">
-                <div className="font-mono text-[8px] sm:text-[9px] font-bold text-[#111111] truncate">
-                  VERITAS QR
+              {stampStyle === 'full' && (
+                <div className="min-w-0 leading-tight overflow-hidden">
+                  <div className="font-mono text-[8px] sm:text-[9px] font-bold text-[#111111] truncate">
+                    VERITAS QR
+                  </div>
+                  <div className="font-mono text-[7px] sm:text-[8px] text-[#333333] truncate">
+                    {signerName || 'Penandatangan'}
+                  </div>
                 </div>
-                <div className="font-mono text-[7px] sm:text-[8px] text-[#333333] truncate">
-                  {signerName || 'Penandatangan'}
-                </div>
-              </div>
+              )}
             </div>
           )}
         </div>

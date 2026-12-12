@@ -124,6 +124,7 @@ export async function POST(
       lawyerName: user.name,
       signedAt: lawyerSignedAt,
       placement: 'last',
+      stampStyle: signRequest.stamp_style || 'full',
       pageNumber: signRequest.page_number ?? undefined,
       xRatio: signRequest.x_ratio ?? undefined,
       yRatio: signRequest.y_ratio ?? undefined,

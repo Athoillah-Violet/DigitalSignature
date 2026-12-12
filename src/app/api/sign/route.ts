@@ -74,6 +74,7 @@ export async function POST(request: Request) {
     }
 
     const rawPlacement = formData.get('placement') || 'last';
+    const rawStampStyle = formData.get('stampStyle') || 'full';
     const rawPageNumber = formData.get('pageNumber');
     const rawXRatio = formData.get('xRatio');
     const rawYRatio = formData.get('yRatio');
@@ -81,6 +82,7 @@ export async function POST(request: Request) {
 
     const parsedParams = SignFormSchema.safeParse({
       placement: rawPlacement,
+      stampStyle: rawStampStyle,
       fileName: file instanceof File ? file.name : undefined,
       pageNumber: rawPageNumber !== null && rawPageNumber !== '' ? rawPageNumber : undefined,
       xRatio: rawXRatio !== null && rawXRatio !== '' ? rawXRatio : undefined,
@@ -152,6 +154,7 @@ export async function POST(request: Request) {
       signerName: user.name,
       signedAt,
       placement: parsedParams.data.placement,
+      stampStyle: parsedParams.data.stampStyle,
       pageNumber: parsedParams.data.pageNumber,
       xRatio: parsedParams.data.xRatio,
       yRatio: parsedParams.data.yRatio,

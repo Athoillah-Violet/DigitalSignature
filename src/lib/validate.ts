@@ -8,8 +8,12 @@ export const PinSchema = z
   .string()
   .regex(/^\d{6}$/, 'PIN harus terdiri dari tepat 6 angka.');
 
+export const StampStyleSchema = z.enum(['full', 'qr_only']).default('full');
+export type StampStyle = z.infer<typeof StampStyleSchema>;
+
 export const SignFormSchema = z.object({
   placement: z.enum(['last', 'all']).default('last'),
+  stampStyle: StampStyleSchema,
   fileName: z.string().max(255).optional(),
   pageNumber: z.coerce.number().int().min(1).optional(),
   xRatio: z.coerce.number().min(0).max(1).optional(),
@@ -62,6 +66,7 @@ export const LawyerProfileSchema = z.object({
 
 export const CreateSignRequestSchema = z.object({
   lawyerId: z.string().uuid('Pengacara tidak valid.'),
+  stampStyle: StampStyleSchema,
   fileName: z.string().max(255).optional(),
   pageNumber: z.coerce.number().int().min(1).optional(),
   xRatio: z.coerce.number().min(0).max(1).optional(),

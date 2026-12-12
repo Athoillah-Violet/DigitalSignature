@@ -47,6 +47,7 @@ export default function TandaTanganPage() {
     xRatio: 0.58,
     yRatio: 0.88,
   });
+  const [stampStyle, setStampStyle] = useState<'full' | 'qr_only'>('full');
   const [hasPin, setHasPin] = useState<boolean>(true);
   const [pin, setPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,6 +137,7 @@ export default function TandaTanganPage() {
         const formData = new FormData();
         formData.append('file', file);
         formData.append('lawyerId', selectedLawyerId);
+        formData.append('stampStyle', stampStyle);
         formData.append('pageNumber', String(stampPos.pageNumber));
         formData.append('xRatio', stampPos.xRatio.toFixed(6));
         formData.append('yRatio', stampPos.yRatio.toFixed(6));
@@ -167,6 +169,7 @@ export default function TandaTanganPage() {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('placement', 'last');
+      formData.append('stampStyle', stampStyle);
       formData.append('pageNumber', String(stampPos.pageNumber));
       formData.append('xRatio', stampPos.xRatio.toFixed(6));
       formData.append('yRatio', stampPos.yRatio.toFixed(6));
@@ -336,11 +339,72 @@ export default function TandaTanganPage() {
               />
             </div>
 
+            {/* Pilihan Versi Tanda Tangan / Stempel (berlaku untuk TTD PDF umum & pengajuan ke pengacara) */}
+            {file && (
+              <div className="border border-[#D6D5CF] bg-[#FAF9F5]/60 p-5">
+                <label className="block label-mono text-[11px] text-[#555555] mb-3">
+                  Pilih Versi Stempel Tanda Tangan
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label
+                    className={`p-4 border flex items-start gap-3 cursor-pointer transition-all ${
+                      stampStyle === 'full'
+                        ? 'border-[#111111] bg-[#111111]/5'
+                        : 'border-[#D6D5CF] hover:border-[#111111]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="stampStyle"
+                      value="full"
+                      checked={stampStyle === 'full'}
+                      onChange={() => setStampStyle('full')}
+                      className="mt-0.5 accent-[#111111]"
+                    />
+                    <div>
+                      <span className="font-mono text-xs font-bold text-[#111111] uppercase block">
+                        QR + Keterangan Lengkap
+                      </span>
+                      <span className="text-xs text-[#666666] leading-relaxed block mt-1">
+                        Menampilkan QR Code beserta teks VERITAS DIGITAL SIGNATURE, nama, ID, dan waktu di sebelahnya.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`p-4 border flex items-start gap-3 cursor-pointer transition-all ${
+                      stampStyle === 'qr_only'
+                        ? 'border-[#111111] bg-[#111111]/5'
+                        : 'border-[#D6D5CF] hover:border-[#111111]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="stampStyle"
+                      value="qr_only"
+                      checked={stampStyle === 'qr_only'}
+                      onChange={() => setStampStyle('qr_only')}
+                      className="mt-0.5 accent-[#111111]"
+                    />
+                    <div>
+                      <span className="font-mono text-xs font-bold text-[#111111] uppercase block">
+                        QR Saja (Ringkas)
+                      </span>
+                      <span className="text-xs text-[#666666] leading-relaxed block mt-1">
+                        Hanya menempelkan kotak QR Code verifikasi tanpa teks keterangan di sebelahnya.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            )}
+
             {/* Pratinjau PDF & Posisi Stempel QR (geser mouse / sentuh) */}
             {file && (
               <PdfStampPreview
                 file={file}
                 signerName={signerName}
+                stampStyle={stampStyle}
                 position={stampPos}
                 onChange={setStampPos}
               />

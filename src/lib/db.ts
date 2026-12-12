@@ -771,6 +771,7 @@ export interface SignRequestRecord {
   lawyer_name: string;
   file_name: string;
   status: SignRequestStatus;
+  stamp_style: 'full' | 'qr_only';
   page_number: number | null;
   x_ratio: number | null;
   y_ratio: number | null;
@@ -812,6 +813,7 @@ export async function createSignRequest(params: {
   clientName: string;
   lawyerName: string;
   fileName: string;
+  stampStyle?: 'full' | 'qr_only';
   pageNumber: number | null;
   xRatio: number | null;
   yRatio: number | null;
@@ -824,10 +826,10 @@ export async function createSignRequest(params: {
 }): Promise<SignRequestRecord> {
   const { rows } = await pool.query(
     `INSERT INTO public.sign_requests (
-      id, client_id, lawyer_id, client_name, lawyer_name, file_name, status,
+      id, client_id, lawyer_id, client_name, lawyer_name, file_name, status, stamp_style,
       page_number, x_ratio, y_ratio, original_pdf, original_hash,
       client_key_id, client_payload, client_signature, client_signed_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, 'MENUNGGU', $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    ) VALUES ($1, $2, $3, $4, $5, $6, 'MENUNGGU', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     RETURNING *;`,
     [
       params.id,
@@ -836,6 +838,7 @@ export async function createSignRequest(params: {
       params.clientName,
       params.lawyerName,
       params.fileName,
+      params.stampStyle || 'full',
       params.pageNumber,
       params.xRatio,
       params.yRatio,
@@ -870,7 +873,7 @@ export async function listSignRequestsForUser(
       ? 'WHERE client_id = $1 OR lawyer_id = $1'
       : 'WHERE client_id = $1';
   const { rows } = await pool.query(
-    `SELECT id, client_id, lawyer_id, client_name, lawyer_name, file_name, status,
+    `SELECT id, client_id, lawyer_id, client_name, lawyer_name, file_name, status, stamp_style,
             page_number, x_ratio, y_ratio, original_hash, final_hash,
             client_key_id, client_payload, client_signature, client_signed_at,
             lawyer_key_id, lawyer_payload, lawyer_signature, lawyer_signed_at,
