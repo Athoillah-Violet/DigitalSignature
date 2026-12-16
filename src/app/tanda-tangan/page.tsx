@@ -561,12 +561,12 @@ export default function TandaTanganPage() {
                   <input
                     type="text"
                     readOnly
-                    value={signedDoc.verifyUrl}
+                    value={`https://digitalsignature-swart.vercel.app/verifikasi/${signedDoc.id}`}
                     className="flex-1 p-3 border border-[#D6D5CF] bg-[#E9E8E3] font-mono text-xs text-[#555555]"
                   />
                   <button
                     type="button"
-                    onClick={() => handleCopy(signedDoc.verifyUrl, 'url')}
+                    onClick={() => handleCopy(`https://digitalsignature-swart.vercel.app/verifikasi/${signedDoc.id}`, 'url')}
                     className="p-3 border border-[#D6D5CF] bg-[#FAF9F5] hover:border-[#111111] transition-colors"
                     title="Salin Tautan"
                   >
